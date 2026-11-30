@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import analysis, expert, report, storage
 from .config import load_config
-from .models import Context, keep_cheapest
+from .models import INDICATIVE, Context, keep_cheapest
 from .sources import SOURCES, travelpayouts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,11 +24,12 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
     history = storage.load_quotes(quotes_path) if keep_history else []
     baseline = storage.load_baseline(baseline_path) if keep_history else []
     token = env.get("TRAVELPAYOUTS_TOKEN", "")
-    budget = max(1, cfg.google_max_requests // len(cfg.searches))
-    several = len(cfg.searches) > 1
+    searches = cfg.active
+    budget = max(1, cfg.google_max_requests // max(1, len(searches)))
+    several = len(searches) > 1
 
     sections, statuses, subject = [], [], cfg.email_subject
-    for search in cfg.searches:
+    for search in searches:
         mine = [q for q in history if q.search == search.name and q.run_date < run_date]
         last_day = max((q.run_date for q in mine), default=None)
         ctx = Context(run_date, previous=[q for q in mine if q.run_date == last_day], google_budget=budget,
@@ -42,7 +43,8 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
                 quotes = []
                 statuses.append((label, False, str(e)))
             ctx.quotes_so_far += quotes
-        today_quotes = keep_cheapest(ctx.quotes_so_far)
+        stored = keep_cheapest(ctx.quotes_so_far)
+        today_quotes = [q for q in stored if q.kind != INDICATIVE]  # prix indicatifs : calendrier seulement
 
         search_baseline = [r for r in baseline if r["search"] == search.name]
         if not search_baseline and token:
@@ -55,11 +57,11 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
                 statuses.append((f"Historique de l'an dernier ({search.name})", False, str(e)))
 
         if store:
-            storage.append_quotes(quotes_path, today_quotes)
+            storage.append_quotes(quotes_path, stored)
         a = analysis.analyze(search, today_quotes, mine + today_quotes, run_date)
         advice = expert.recommend(search, a, search_baseline, date.fromisoformat(run_date))
         sections.append(report.section(search, a, advice))
-        if a["best"] and search is cfg.searches[0]:
+        if a["best"] and search is searches[0]:
             subject += f" : {a['best'].price:.0f} € · {advice['decision']}"
             if a["alerts"]:
                 subject = "🔔 " + subject

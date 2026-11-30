@@ -8,6 +8,7 @@ import yaml
 from .airports import resolve_destination, resolve_origin
 
 CABINS = {"economy", "premium-economy", "business", "first"}
+MAX_ACTIVE = 3  # recherches suivies en même temps (les autres : `paused: true`)
 
 
 @dataclass
@@ -33,6 +34,7 @@ class Search:
     alert_below: float | None = None
     layover_hours: tuple[float, float] | None = None  # durée de chaque escale, en heures (min, max)
     no_airport_change: bool = False  # escale dans le même aéroport à l'arrivée et au départ
+    paused: bool = False  # gardée dans config.yaml mais plus relevée
 
 
 @dataclass
@@ -41,6 +43,10 @@ class Config:
     google_max_requests: int = 150
     google_pause_seconds: tuple[float, float] = (2.0, 5.0)
     email_subject: str = "Suivi des prix des vols"
+
+    @property
+    def active(self) -> list[Search]:
+        return [s for s in self.searches if not s.paused]
 
 
 def _date(value, label) -> date:
@@ -102,7 +108,7 @@ def _search(raw: dict, defaults: dict) -> Search:
         checked_bag=bool(raw.get("checked_bag", False)),
         excluded_airlines=[str(a) for a in raw.get("excluded_airlines") or []],
         alert_below=raw.get("alert_below"), layover_hours=layover,
-        no_airport_change=bool(raw.get("no_airport_change", False)),
+        no_airport_change=bool(raw.get("no_airport_change", False)), paused=bool(raw.get("paused", False)),
     )
 
 
@@ -115,6 +121,8 @@ def load_config(path) -> Config:
         raise ValueError("config.yaml : aucune recherche dans `searches`.")
     if len({s.name for s in searches}) != len(searches):
         raise ValueError("config.yaml : chaque recherche doit avoir un `name` unique.")
+    if sum(not s.paused for s in searches) > MAX_ACTIVE:
+        raise ValueError(f"config.yaml : {MAX_ACTIVE} recherches suivies au plus, mets les autres en `paused: true`.")
     google = raw.get("google") or {}
     pause = google.get("pause_seconds", [2, 5])
     return Config(

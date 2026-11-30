@@ -51,6 +51,34 @@ TP_CITY = {
 }
 
 
+# ponytail: pays des départs, destinations et grands hubs d'escale ; un aéroport absent s'affiche sans pays.
+_COUNTRY_AIRPORTS = {
+    "France": FRANCE_AIRPORTS, "Espagne": {"BCN", "MAD"}, "Japon": {"NRT", "HND", "KIX", "ITM", "NGO", "FUK", "CTS", "OKA"},
+    "Corée du Sud": {"ICN", "GMP", "PUS"}, "Thaïlande": {"BKK", "DMK", "HKT", "CNX"}, "Vietnam": {"SGN", "HAN", "DAD"},
+    "Indonésie": {"CGK", "DPS"}, "Singapour": {"SIN"}, "Canada": {"YUL", "YYZ", "YVR", "YYC"}, "Mexique": {"MEX", "CUN"},
+    "Brésil": {"GRU", "GIG"}, "Australie": {"SYD", "MEL", "BNE", "PER"}, "Qatar": {"DOH"}, "Émirats arabes unis": {"DXB", "AUH"},
+    "Turquie": {"IST", "SAW"}, "Finlande": {"HEL"}, "Allemagne": {"FRA", "MUC"}, "Pays-Bas": {"AMS"}, "Suisse": {"ZRH", "GVA"},
+    "Autriche": {"VIE"}, "Royaume-Uni": {"LHR", "LGW"}, "Italie": {"FCO", "MXP"}, "Pologne": {"WAW", "KRK"}, "Belgique": {"BRU"},
+    "Portugal": {"LIS"}, "Hong Kong": {"HKG"}, "Chine": {"PEK", "PKX", "PVG", "CAN", "SZX", "CTU"}, "Taïwan": {"TPE"},
+    "Malaisie": {"KUL"}, "Égypte": {"CAI"}, "Arabie saoudite": {"RUH", "JED"}, "Oman": {"MCT"}, "Inde": {"DEL", "BOM"},
+    "Sri Lanka": {"CMB"}, "Éthiopie": {"ADD"}, "Ouzbékistan": {"TAS"}, "Kazakhstan": {"ALA"}, "Philippines": {"MNL"},
+    "Azerbaïdjan": {"GYD"}, "États-Unis": {"JFK", "EWR", "ORD", "SFO", "LAX", "DFW", "SEA"},
+}
+COUNTRY = {code: country for country, codes in _COUNTRY_AIRPORTS.items() for code in codes}
+CITY = {}
+for _name, _codes in CITIES.items():
+    for _code in _codes:
+        CITY.setdefault(_code, _name.title())
+
+
+def country_name(airport: str) -> str:
+    return COUNTRY.get(airport, "")
+
+
+def city_name(airport: str) -> str:
+    return CITY.get(airport, "")
+
+
 def _norm(text: str) -> str:
     text = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode()
     return text.strip().lower()

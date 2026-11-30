@@ -75,3 +75,27 @@ def test_one_off_search_neither_reads_nor_writes_history(setup, monkeypatch):
     run(cfg, dry_run=False, env=env, today=date(2027, 1, 10), keep_history=False, **kw)
     assert not (tmp / "data").exists()
     assert sent and "680" in sent[0]
+
+
+def test_indicative_prices_are_stored_but_never_the_best(setup):
+    cfg, tmp, kw = setup
+
+    def collect(search, ctx):
+        cache = quote(500, ctx.run_date, source="Cache")
+        cache.kind = "indicatif"
+        return [cache, quote(800, ctx.run_date, source="G", dep="2027-05-02")], "ok"
+    kw["sources"] = [SimpleNamespace(NAME="Mix", collect=collect)]
+    with pytest.raises(SystemExit):
+        run(cfg, dry_run=False, env={}, today=date(2027, 1, 10), **kw)
+    assert sorted(q.kind for q in load_quotes(tmp / "data" / "prices.csv")) == ["aller-retour", "indicatif"]
+    html = run(cfg, dry_run=True, env={}, today=date(2027, 1, 10), **kw)
+    assert "800 €" in html and "500 €" not in html
+
+
+def test_paused_search_is_not_collected(setup):
+    cfg, tmp, kw = setup
+    cfg.write_text(CONFIG + "    paused: true\n  - {name: Autre, origins: [Marseille], destination: Japon, depart_from: 2027-05-01, depart_to: 2027-05-01, stay_days: [10]}\n", encoding="utf-8")
+    seen = []
+    kw["sources"] = [SimpleNamespace(NAME="S", collect=lambda s, ctx: (seen.append((s.name, ctx.google_budget)) or ([], "ok")))]
+    run(cfg, dry_run=True, env={}, today=date(2027, 1, 10), **kw)
+    assert seen == [("Autre", 150)]

@@ -32,9 +32,9 @@ def test_parse_reads_best_and_other_flights_and_price_insight():
     flights, insight = g.parse(page([(790, ["Swiss"], 1, 895, [(265, "ZRH", "ZRH")])],
                                     [(1138, ["Qatar Airways", "JAL"], 2, 1300), (900, ["AF"], 0, 800)]))
     assert flights == [
-        {"price": 790, "airlines": "Swiss", "stops": 1, "duration_min": 895, "layovers": [(265, "ZRH", "ZRH")]},
-        {"price": 1138, "airlines": "Qatar Airways; JAL", "stops": 2, "duration_min": 1300, "layovers": None},
-        {"price": 900, "airlines": "AF", "stops": 0, "duration_min": 800, "layovers": []},
+        {"price": 790, "airlines": "Swiss", "stops": 1, "duration_min": 895, "layovers": [(265, "ZRH", "ZRH")], "segments": None},
+        {"price": 1138, "airlines": "Qatar Airways; JAL", "stops": 2, "duration_min": 1300, "layovers": None, "segments": None},
+        {"price": 900, "airlines": "AF", "stops": 0, "duration_min": 800, "layovers": [], "segments": None},
     ]
     assert insight["low"] == 720 and insight["high"] == 1000
     assert insight["history"][0] == ("2026-08-03", 683)
@@ -79,7 +79,8 @@ def test_plan_prioritises_yesterday_cheapest_then_open_jaw_then_sampling(search)
 
 
 def test_plan_respects_budget(search):
-    assert len(g.plan(search, Context("2027-01-10", google_budget=10), TODAY)) == 10
+    # un quart du budget reste pour le détail des retours
+    assert len(g.plan(search, Context("2027-01-10", google_budget=10), TODAY)) == 8
 
 
 def test_collect_builds_round_trips_open_jaws_and_reports_failures(make_search):
@@ -143,3 +144,79 @@ def test_fetch_sends_layover_filter_on_both_legs(make_search):
     g.fetch(client, make_search(layover_hours=[3, 6]), ("rt", "BCN", "NRT", "2027-05-05", "2027-05-22"))
     info = Info.FromString(base64.b64decode(client.params["tfs"]))
     assert [(d.min_layover_minutes, d.max_layover_minutes) for d in info.data] == [(180, 360), (180, 360)]
+
+
+def seg(a, b, dep_day, dep, arr_day, arr, minutes, cie, num, name):
+    """Vol tel que la page Google le donne (indices lus sur une page réelle du 2026-11-30)."""
+    x = [None] * 23
+    x[3], x[4], x[5], x[6] = a, f"Aéroport {a}", f"Aéroport {b}", b
+    x[8], x[10], x[11], x[20], x[21], x[22] = dep, arr, minutes, dep_day, arr_day, [cie, num, None, name]
+    return x
+
+
+ALLER = ["QR", ["Qatar Airways"], [seg("BCN", "DOH", [2027, 5, 5], [9, 15], [2027, 5, 5], [16, 30], 375, "QR", "138", "Qatar Airways"),
+                                   seg("DOH", "NRT", [2027, 5, 5], [20, 35], [2027, 5, 6], [12, 55], 620, "QR", "808", "Qatar Airways")]]
+RETOUR = ["QR", ["Qatar Airways"], [seg("NRT", "DOH", [2027, 5, 22], [17, 25], [2027, 5, 22], [23, 0], 695, "QR", "809", "Qatar Airways"),
+                                    seg("DOH", "BCN", [2027, 5, 23], [9], [2027, 5, 23], [14, 40], 400, "QR", "145", "Qatar Airways")]]
+
+
+def test_segments_give_cities_countries_local_and_france_times_and_waits():
+    aller = g.segments(ALLER, {"DOH": "Doha"})
+    assert [(s["from"], s["from_city"], s["from_country"], s["to"], s["to_country"]) for s in aller] == [
+        ("BCN", "Barcelone", "Espagne", "DOH", "Qatar"), ("DOH", "Doha", "Qatar", "NRT", "Japon")]
+    assert (aller[0]["airline"], aller[0]["flight"], aller[0]["wait"], aller[1]["wait"]) == ("Qatar Airways", "QR 138", 245, None)
+    # Départ de Barcelone = heure de Paris ; Doha est 1 h devant, Tokyo 7 h devant (heure d'été).
+    assert (aller[0]["dep"], aller[0]["dep_fr"], aller[0]["arr_fr"]) == ("2027-05-05T09:15", "2027-05-05T09:15", "2027-05-05T15:30")
+    assert (aller[1]["dep_fr"], aller[1]["arr"], aller[1]["arr_fr"]) == ("2027-05-05T19:35", "2027-05-06T12:55", "2027-05-06T05:55")
+
+
+def test_return_segments_take_france_time_from_the_arrival():
+    retour = g.segments(RETOUR, {})
+    assert retour[1]["arr_fr"] == "2027-05-23T14:40" and retour[1]["dep"] == "2027-05-23T09:00"
+    assert (retour[0]["dep_fr"], retour[0]["wait"]) == ("2027-05-22T10:25", 600)
+    assert retour[0]["to_city"] == "Aéroport DOH"  # ville inconnue : nom de l'aéroport
+
+
+def test_segments_without_france_end_or_details():
+    assert g.segments(["X", [], [seg("NRT", "KIX", [2027, 5, 7], [8], [2027, 5, 7], [9, 10], 70, "JL", "1", "JAL")]], {})[0]["dep_fr"] is None
+    assert g.segments(["X", [], [None]], {}) is None
+
+
+def test_with_selected_adds_the_chosen_outbound_to_the_first_leg(make_search):
+    from fast_flights import FlightQuery, Passengers, create_query
+    q = create_query(flights=[FlightQuery(date="2027-05-05", from_airport="BCN", to_airport="NRT"),
+                              FlightQuery(date="2027-05-22", from_airport="NRT", to_airport="BCN")],
+                     trip="round-trip", seat="economy", passengers=Passengers(adults=1), currency="EUR", language="fr")
+    raw = base64.b64decode(g.with_selected(q, g.segments(ALLER, {})))
+    info = Info.FromString(raw)
+    assert [d.date for d in info.data] == ["2027-05-05", "2027-05-22"] and info.trip == q.pb().trip
+    assert b"QR" in raw and b"808" in raw and b"DOH" in raw
+
+
+def test_collect_details_the_return_of_each_day_best_round_trip(make_search):
+    s = make_search(depart_to="2027-05-01", destination_airports=["NRT"], origins=["Barcelone"])
+    aller, retour = g.segments(ALLER, {}), g.segments(RETOUR, {})
+    seen = []
+
+    def fake_fetch(client, search, probe):
+        seen.append(probe)
+        if probe[0] == "ret":
+            return [{"price": 950, "airlines": "QR", "stops": 1, "duration_min": None, "layovers": [(600, "DOH", "DOH")],
+                     "segments": retour}], None, "https://g/ret"
+        if probe[0] == "rt":
+            return [{"price": 900, "airlines": "QR", "stops": 1, "duration_min": 900, "segments": aller}], None, "https://g/rt"
+        return [], None, "https://g/ow"
+    quotes, note = g.collect(s, Context("2027-01-10", google_budget=8, google_pause=(0, 0)), fetch=fake_fetch, sleep=lambda _: None)
+    (q,) = [q for q in quotes if q.kind == "aller-retour"]
+    detail = json.loads(q.segments)
+    assert [x["flight"] for x in detail["aller"]] == ["QR 138", "QR 808"] and detail["retour"][0]["flight"] == "QR 809"
+    assert q.link == "https://g/rt | https://g/ret" and q.price == 900
+    assert [p for p in seen if p[0] == "ret"] == [("ret", "BCN", "NRT", "2027-05-01", "2027-05-11", aller)]
+    assert note.startswith(f"{len(seen)}/{len(seen)}")
+
+
+def test_plan_samples_every_departure_day_before_repeating_one(make_search):
+    s = make_search(depart_from="2027-05-01", depart_to="2027-05-20", stay_days=[10, 14])
+    probes = g.plan(s, Context("2027-01-10", google_budget=80), TODAY)
+    days = [p[3] for p in probes if p[0] == "rt"][:20]
+    assert len(set(days)) == 20

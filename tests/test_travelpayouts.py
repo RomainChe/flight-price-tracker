@@ -62,11 +62,10 @@ def test_cached_stays_close_to_wanted_duration_are_kept(make_search):
 
 
 @pytest.mark.parametrize("filters", [{"layover_hours": [3, 6]}, {"no_airport_change": True}, {"max_duration_hours": 20}])
-def test_source_is_skipped_when_stops_or_duration_must_be_checked(make_search, filters):
-    # Le cache ne détaille ni les escales ni l'attente : aucun appel, Google Flights seul.
-    calls = []
-    quotes, note = tp.collect(make_search(**filters), Context("2027-01-10", token="t"), get=fake_get(calls), sleep=lambda _: None)
-    assert quotes == [] and calls == [] and "Google Flights" in note
+def test_prices_are_indicative_when_stops_or_duration_must_be_checked(make_search, filters):
+    # Le cache ne détaille ni les escales ni l'attente : ses prix ne servent qu'au calendrier.
+    quotes, note = tp.collect(make_search(**filters), Context("2027-01-10", token="t"), get=fake_get([]), sleep=lambda _: None)
+    assert quotes and all(q.kind == "indicatif" for q in quotes) and "calendrier" in note
 
 
 def test_collect_without_token_fails_clearly(search):

@@ -5,17 +5,19 @@ fast-flights ignore les « meilleurs vols » (payload[2]) et l'indicateur de pri
 Les open-jaw multi-destinations ne sont pas dans la page initiale : on les compose
 avec deux allers simples.
 """
+import base64
 import json
 import random
 import time
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from fast_flights import FlightQuery, Passengers, create_query
 from primp import Client
 from selectolax.lexbor import LexborHTMLParser
 
+from ..airports import ALLOWED_ORIGIN_AIRPORTS, city_name, country_name
 from ..config import passes_filters
-from ..models import Leg, Quote, combine_one_ways, date_pairs
+from ..models import Leg, Quote, combine_one_ways, date_pairs, dump_segments
 
 NAME = "Google Flights"
 URL = "https://www.google.com/travel/flights"
@@ -24,11 +26,76 @@ COOKIES = {"SOCS": "CAESHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmZyIAEaBgiAo_CmBg"}
 MAX_CONSECUTIVE_ERRORS = 5
 SEEDS = 20  # combinaisons les moins chères de la veille re-vérifiées en priorité
 OPEN_JAW_DATE_PAIRS = 1  # 2 x départs x aéroports requêtes par paire de dates
+# ponytail: quart du budget réservé au détail des retours (1 requête par jour de départ, les moins chers d'abord).
+RETURN_SHARE = 4
 
 
 def _day(ms: int) -> str:
     """Horodatage Google (minuit dans un fuseau local) -> jour, quel que soit le fuseau de la machine."""
     return datetime.fromtimestamp(ms / 1000 + 12 * 3600, UTC).date().isoformat()
+
+
+def _local(day, hm) -> datetime:
+    """[AAAA, M, J] et [h, min] Google (l'heure ou la minute nulle est omise) -> date et heure locales."""
+    h, m = ((hm or []) + [None, None])[:2]
+    return datetime(*day, h or 0, m or 0)
+
+
+def _iso(t: datetime | None) -> str | None:
+    return t.isoformat(timespec="minutes") if t else None
+
+
+def segments(f, cities: dict) -> list[dict] | None:
+    """Vols d'un trajet : villes, heures locales et heures de France, compagnie, numéro, attente avant le suivant.
+
+    Heures de France : les départs autorisés (France, Barcelone) sont à l'heure de Paris ; on part de ce bout du trajet
+    et on avance (ou recule) avec la durée de chaque vol. Les attentes se lisent en heure locale (même ville).
+    None si la page ne détaille pas les vols."""
+    try:
+        legs = [(x[3], x[6], _local(x[20], x[8]), _local(x[21], x[10]), int(x[11]), x[22] or [None] * 4, x[4], x[5])
+                for x in f[2]]
+    except (IndexError, TypeError, ValueError):
+        return None
+    if not legs:
+        return None
+    fr = [[None, None] for _ in legs]
+    if legs[0][0] in ALLOWED_ORIGIN_AIRPORTS:
+        shift = timedelta(0)
+        for i, (_, _, dep, arr, minutes, *_rest) in enumerate(legs):
+            fr[i][0] = dep + shift
+            fr[i][1] = fr[i][0] + timedelta(minutes=minutes)
+            shift = fr[i][1] - arr
+    elif legs[-1][1] in ALLOWED_ORIGIN_AIRPORTS:
+        shift = timedelta(0)
+        for i in reversed(range(len(legs))):
+            _, _, dep, arr, minutes, *_rest = legs[i]
+            fr[i][1] = arr + shift
+            fr[i][0] = fr[i][1] - timedelta(minutes=minutes)
+            shift = fr[i][0] - dep
+    out = []
+    for i, (a, b, dep, arr, minutes, cie, a_name, b_name) in enumerate(legs):
+        nxt = legs[i + 1][2] if i + 1 < len(legs) else None
+        out.append({
+            "from": a, "from_city": cities.get(a) or city_name(a) or a_name, "from_country": country_name(a),
+            "to": b, "to_city": cities.get(b) or city_name(b) or b_name, "to_country": country_name(b),
+            "dep": _iso(dep), "arr": _iso(arr), "dep_fr": _iso(fr[i][0]), "arr_fr": _iso(fr[i][1]), "minutes": minutes,
+            "airline": (cie + [None] * 4)[3] or "", "flight": " ".join(str(p) for p in cie[:2] if p),
+            "wait": int((nxt - arr).total_seconds() // 60) if nxt else None,
+        })
+    return out
+
+
+def _cities(payload, f) -> dict:
+    """Code IATA -> ville, d'après la page (filtre des escales et détail des escales du vol)."""
+    cities = {}
+    try:
+        cities.update((c, n) for c, n in payload[7][2][0] if c and n)
+    except (IndexError, TypeError, ValueError):
+        pass
+    for l in (f[13] if len(f) > 13 else None) or []:
+        if len(l) > 7:
+            cities.update({l[1]: l[5], l[2]: l[7]})
+    return {c: n for c, n in cities.items() if isinstance(c, str) and isinstance(n, str)}
 
 
 def parse(html: str) -> tuple[list[dict], dict | None]:
@@ -53,6 +120,7 @@ def parse(html: str) -> tuple[list[dict], dict | None]:
                 flights.append({
                     "price": price, "airlines": "; ".join(f[1] or []), "stops": stops, "duration_min": f[9],
                     "layovers": layovers if layovers or not stops else None,  # None : escales non détaillées
+                    "segments": segments(f, _cities(payload, f)),
                 })
     insight = None
     s = payload[5] if len(payload) > 5 else None
@@ -95,19 +163,49 @@ def plan(search, ctx, today: date) -> list[tuple]:
     rng = random.Random(today.toordinal())  # change chaque jour : toutes les dates finissent couvertes
     explore = [("rt", o, d, dep, ret) for o in origins for d in dests for dep, ret in pairs]
     rng.shuffle(explore)
-    half = max(0, ctx.google_budget - len(probes)) // 2
+    # Un passage par jour de départ avant d'en revoir un : tout le calendrier a un prix vérifié dès que le budget suffit.
+    rank, seen = {}, {}
+    for p in explore:
+        seen[p[3]] = seen.get(p[3], 0) + 1
+        rank[p] = seen[p[3]]
+    explore.sort(key=rank.get)
+    budget = ctx.google_budget - ctx.google_budget // RETURN_SHARE
+    half = max(0, budget - len(probes)) // 2
     probes += explore[:half]
 
     best_pairs = list(dict.fromkeys((q.depart_date, q.return_date) for q in seeds)) or rng.sample(pairs, min(1, len(pairs)))
     for dep, ret in best_pairs[:OPEN_JAW_DATE_PAIRS]:
         probes += [("ow", o, d, dep) for o in origins for d in dests]
         probes += [("ow", d, o, ret) for d in dests for o in origins]
-    return list(dict.fromkeys(probes + explore[half:]))[:ctx.google_budget]
+    return list(dict.fromkeys(probes + explore[half:]))[:budget]
+
+
+def _field(number: int, payload: bytes) -> bytes:
+    """Champ protobuf de longueur variable (le module fast-flights ne connaît pas le vol choisi)."""
+    def varint(n):
+        out = b""
+        while n > 0x7F:
+            out, n = out + bytes([n & 0x7F | 0x80]), n >> 7
+        return out + bytes([n])
+    return varint(number << 3 | 2) + varint(len(payload)) + payload
+
+
+def with_selected(query, chosen: list[dict]) -> str:
+    """`tfs` de la page « retour » : l'aller choisi (champ 4 du premier trajet) fait afficher les retours de cette offre."""
+    info = query.pb()
+    first, rest = info.data[0], list(info.data[1:])
+    picked = b"".join(_field(4, b"".join(_field(n, str(v).encode()) for n, v in (
+        (1, s["from"]), (2, s["dep"][:10]), (3, s["to"]), (5, s["flight"].split(" ")[0]), (6, s["flight"].split(" ")[-1]))))
+        for s in chosen)
+    del info.data[:]
+    raw = info.SerializeToString() + _field(3, first.SerializeToString() + picked)
+    raw += b"".join(_field(3, d.SerializeToString()) for d in rest)
+    return base64.b64encode(raw).decode()
 
 
 def fetch(client, search, probe) -> tuple[list[dict], dict | None, str]:
-    if probe[0] == "rt":
-        _, o, d, dep, ret = probe
+    if probe[0] in ("rt", "ret"):
+        o, d, dep, ret = probe[1:5]
         legs, trip = [(o, d, dep), (d, o, ret)], "round-trip"
     else:
         _, a, b, day = probe
@@ -122,9 +220,12 @@ def fetch(client, search, probe) -> tuple[list[dict], dict | None, str]:
         currency=search.currency, language="fr", max_stops=search.max_stops,
         checked_bags=1 if search.checked_bag else 0,
     )
-    html = client.get(URL, params=query.params(), cookies=COOKIES).text
+    params = query.params()
+    if probe[0] == "ret":
+        params["tfs"] = with_selected(query, probe[5])
+    html = client.get(URL, params=params, cookies=COOKIES).text
     flights, insight = parse(html)
-    return flights, insight, query.url()
+    return flights, insight, f"{URL}/search?tfs={params['tfs']}&hl={params['hl']}&curr={params['curr']}"
 
 
 def collect(search, ctx, fetch=fetch, sleep=time.sleep):
@@ -156,7 +257,7 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
         price = round(best["price"] / pax, 2)
         if probe[0] == "ow":
             leg = Leg(NAME, probe[1], probe[2], probe[3], price, best["airlines"], best["stops"], best["duration_min"], url,
-                      layover_text(best.get("layovers")))
+                      layover_text(best.get("layovers")), best.get("segments"))
             (outs if probe[1] in search.origin_airports else backs).append(leg)
             continue
         _, o, d, dep, ret = probe
@@ -164,6 +265,7 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
             run_date=ctx.run_date, search=search.name, source=NAME, kind="aller-retour",
             origin=o, dest=d, return_from=d, return_to=o, depart_date=dep, return_date=ret, price=price,
             airlines=best["airlines"], stops=best["stops"], duration_min=best["duration_min"], link=url,
+            segments=dump_segments(best.get("segments")),
         )
         if best.get("layovers"):
             quote.layovers = f"aller : {layover_text(best['layovers'])}"
@@ -173,6 +275,31 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
             quote.history = [(day, round(p / pax, 2)) for day, p in insight["history"]]
         quotes.append(quote)
     quotes += combine_one_ways(search, outs, backs, ctx.run_date)
+
+    # Retour détaillé : page « retour » du meilleur aller-retour de chaque jour de départ (Google ne détaille que l'aller).
+    best_per_day: dict = {}
+    for q in sorted((q for q in quotes if q.kind == "aller-retour" and q.segments), key=lambda q: q.price):
+        best_per_day.setdefault(q.depart_date, q)
+    returns = sorted(best_per_day.values(), key=lambda q: q.price)[:ctx.google_budget // RETURN_SHARE]
+    if consecutive >= MAX_CONSECUTIVE_ERRORS:
+        returns = []
+    for q in returns:
+        sleep(random.uniform(*ctx.google_pause))
+        aller = json.loads(q.segments)["aller"]
+        try:
+            flights, _, url = fetch(client, search, ("ret", q.origin, q.dest, q.depart_date, q.return_date, aller))
+        except Exception as e:
+            errors, last_error = errors + 1, str(e)
+            continue
+        finally:
+            done += 1
+        back = min((f for f in flights if f.get("segments")
+                    and passes_filters(search, f["stops"], None, f["airlines"], f.get("layovers"))),
+                   key=lambda f: f["price"], default=None)
+        if back:
+            q.segments = dump_segments(aller, back["segments"])
+            q.link += f" | {url}"
+    probes = probes + returns
 
     note = f"{done - errors}/{len(probes)} requêtes réussies"
     if consecutive >= MAX_CONSECUTIVE_ERRORS:

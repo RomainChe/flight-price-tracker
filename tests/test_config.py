@@ -83,3 +83,17 @@ def test_layover_filters(make_search):
     assert not passes_filters(s, 1, 900, "AF", [(240, "CDG", "ORY")])
     assert not passes_filters(s, 1, 900, "AF", None)  # escales non détaillées
     assert passes_filters(make_search(), 1, 900, "AF", None)  # sans critère d'escale, rien à vérifier
+
+
+def test_paused_searches_are_kept_but_not_active_and_three_active_at_most(tmp_path):
+    def config(n_active, n_paused):
+        lines = ["defaults: {origins: [Barcelone], destination: Japon, depart_from: 2027-05-01, depart_to: 2027-05-03, stay_days: [10]}",
+                 "searches:"]
+        lines += [f"  - name: A{i}" for i in range(n_active)] + [f"  - {{name: P{i}, paused: true}}" for i in range(n_paused)]
+        path = tmp_path / "c.yaml"
+        path.write_text("\n".join(lines), encoding="utf-8")
+        return load_config(path)
+    cfg = config(3, 2)
+    assert [s.name for s in cfg.active] == ["A0", "A1", "A2"] and len(cfg.searches) == 5
+    with pytest.raises(ValueError, match="3 recherches suivies"):
+        config(4, 0)

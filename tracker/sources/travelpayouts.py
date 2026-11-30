@@ -5,13 +5,14 @@ les open-jaw sont composés avec deux allers simples.
 """
 import json
 import time
+from dataclasses import replace
 from datetime import date
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from ..airports import tp_city
 from ..config import checks_layovers, passes_filters
-from ..models import Leg, Quote, combine_one_ways, date_pairs, matches_stay
+from ..models import INDICATIVE, Leg, Quote, combine_one_ways, date_pairs, matches_stay
 
 NAME = "Aviasales / Travelpayouts"
 API = "https://api.travelpayouts.com"
@@ -35,9 +36,11 @@ def _day(value: str) -> str:
 
 
 def collect(search, ctx, get=get, sleep=time.sleep):
-    if checks_layovers(search) or search.max_duration_hours:
-        # Le cache ne détaille ni les escales (aller et retour) ni l'attente : sa « durée » exclut les escales.
-        return [], "ignorée : escales ou durée à vérifier, Google Flights seul les détaille"
+    # Le cache ne détaille ni les escales (aller et retour) ni l'attente : sa « durée » exclut les escales.
+    # Avec ces règles, ses prix restent utiles au calendrier, marqués « indicatif » et hors meilleur prix.
+    indicative = checks_layovers(search) or bool(search.max_duration_hours)
+    if indicative:
+        search = replace(search, layover_hours=None, no_airport_change=False, max_duration_hours=None)
     if not ctx.token:
         raise RuntimeError("secret TRAVELPAYOUTS_TOKEN absent")
     if search.cabin != "economy":
@@ -83,8 +86,13 @@ def collect(search, ctx, get=get, sleep=time.sleep):
                 (outs if a in search.origin_airports else backs).append(
                     Leg(NAME, a, b, dep, float(r["price"]), airline, stops, minutes, link))
     quotes += combine_one_ways(search, outs, backs, ctx.run_date, STAY_TOLERANCE_DAYS)
+    if indicative:
+        for q in quotes:
+            q.kind = INDICATIVE
 
     note = f"{len(requests) - errors}/{len(requests)} requêtes réussies, données du cache (peuvent dater de quelques jours)"
+    if indicative:
+        note += ", prix indicatifs (escales non vérifiables) : calendrier seulement"
     if errors:
         note += f" (dernière erreur : {last_error[:120]})"
     if errors == len(requests):

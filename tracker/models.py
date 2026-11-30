@@ -1,4 +1,5 @@
 """Modèle commun à toutes les sources : un prix aller-retour relevé un jour donné."""
+import json
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -25,6 +26,7 @@ class Quote:
     typical_high: float | None = None
     history: list = field(default_factory=list, repr=False, compare=False)  # non stocké
     layovers: str = field(default="", compare=False)  # détail affiché dans l'e-mail, non stocké
+    segments: str = field(default="", compare=False)  # JSON {"aller": [...], "retour": [...]} (voir dump_segments)
 
     @property
     def combo(self) -> tuple:
@@ -59,6 +61,17 @@ class Leg:
     duration_min: int | None = None
     link: str = ""
     layovers: str = ""
+    segments: list | None = None
+
+
+INDICATIVE = "indicatif"  # prix du cache dont les escales ne sont pas vérifiables : calendrier seulement
+
+
+def dump_segments(aller: list | None, retour: list | None = None) -> str:
+    """Vols détaillés (google_flights.segments) en JSON compact pour la colonne `segments` du CSV."""
+    if not aller and not retour:
+        return ""
+    return json.dumps({"aller": aller or [], "retour": retour or []}, ensure_ascii=False, separators=(",", ":"))
 
 
 def date_pairs(search, today: date | None = None) -> list[tuple[str, str]]:
@@ -113,6 +126,7 @@ def combine_one_ways(search, outs: list[Leg], backs: list[Leg], run_date: str, t
                 stops=out.stops, duration_min=out.duration_min,
                 link=" | ".join(x for x in (out.link, back.link) if x),
                 layovers=" · ".join(f"{label} : {leg.layovers}" for label, leg in (("aller", out), ("retour", back)) if leg.layovers),
+                segments=dump_segments(out.segments, back.segments),
             ))
     return quotes
 

@@ -1,5 +1,6 @@
 """Historique en CSV (ajout seul) : lisible, et chaque commit quotidien ne versionne que les nouvelles lignes."""
 import csv
+import os
 from dataclasses import asdict, fields
 from pathlib import Path
 
@@ -22,8 +23,21 @@ def _convert(name, value):
 
 
 def _append(path: Path, columns: list[str], rows: list[dict]):
+    """Ajoute des lignes ; un fichier à l'ancien en-tête (colonne ajoutée depuis) est réécrit une fois avec le nouveau."""
     path.parent.mkdir(parents=True, exist_ok=True)
     new = not path.exists()
+    if not new:
+        with open(path, newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            old = list(reader) if reader.fieldnames != columns else None
+        if old is not None:  # réécriture atomique : un arrêt au milieu ne perd pas l'historique local
+            tmp = path.with_suffix(".tmp")
+            with open(tmp, "w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(old + rows)
+            os.replace(tmp, path)
+            return
     with open(path, "a", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
         if new:

@@ -20,8 +20,8 @@ defaults:
   # sont essayés à l'aller comme au retour (open-jaw compris).
   destination: Japon
   # destination_airports: [NRT, HND, KIX]   # pour forcer une liste d'aéroports
-  # Règles d'escales : quand elles sont actives, seul Google Flights est interrogé (le cache
-  # Travelpayouts ne détaille ni les escales ni l'attente).
+  # Règles d'escales : quand elles sont actives, seul Google Flights donne le meilleur prix (le cache
+  # Travelpayouts ne détaille ni les escales ni l'attente : ses prix restent « indicatifs »).
   max_stops: 2
   layover_hours: [3, 6]                     # chaque escale, à l'aller comme au retour, entre 3 h et 6 h
   no_airport_change: true                   # arrivée et départ de l'escale dans le même aéroport
@@ -30,6 +30,7 @@ defaults:
   excluded_airlines: []                     # nom (Google) et/ou code IATA (Travelpayouts), ex. [Aeroflot, SU]
   alert_below: 700                          # alerte si le meilleur prix par personne passe sous ce seuil
 
+# 3 recherches actives au plus ; `paused: true` garde une recherche sans la relever.
 searches:
   # 1. Les dates voulues.
   - name: Japon 5-22 mai 2027
