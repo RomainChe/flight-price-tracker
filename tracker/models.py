@@ -83,7 +83,8 @@ def date_pairs(search, today: date | None = None) -> list[tuple[str, str]]:
             if search.return_date > day:
                 pairs.append((day.isoformat(), search.return_date.isoformat()))
         else:
-            pairs += [(day.isoformat(), (day + timedelta(days=n)).isoformat()) for n in search.stay_days]
+            pairs += [(day.isoformat(), (day + timedelta(days=n)).isoformat()) for n in search.stay_days
+                      if (day + timedelta(days=n)).weekday() not in search.no_return_weekdays]
         day += timedelta(days=1)
     return pairs
 
@@ -97,6 +98,8 @@ def matches_stay(search, dep: str, ret: str, tolerance: int = 0) -> bool:
         return False
     if search.return_date:
         return abs((r - search.return_date).days) <= tolerance
+    if r.weekday() in search.no_return_weekdays:
+        return False
     return any(abs((r - d).days - n) <= tolerance for n in search.stay_days)
 
 

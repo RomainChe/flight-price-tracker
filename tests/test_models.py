@@ -1,6 +1,8 @@
 from datetime import date
 
-from tracker.models import Leg, combine_one_ways, date_pairs
+import pytest
+
+from tracker.models import Leg, combine_one_ways, date_pairs, matches_stay
 
 
 def test_date_pairs_with_durations_and_fixed_return(make_search):
@@ -8,6 +10,21 @@ def test_date_pairs_with_durations_and_fixed_return(make_search):
     assert pairs[:2] == [("2027-05-01", "2027-05-11"), ("2027-05-01", "2027-05-15")]
     assert len(pairs) == 6
     assert date_pairs(make_search(return_date="2027-05-02")) == [("2027-05-01", "2027-05-02")]
+
+
+def test_date_pairs_skip_banned_return_weekday(make_search):
+    # 2027-05-01 est un samedi : le séjour de 10 jours revient un mardi, celui de 14 un samedi
+    pairs = date_pairs(make_search(stay_days=[10, 14], no_return_weekdays=["mardi"], depart_to="2027-05-01"))
+    assert pairs == [("2027-05-01", "2027-05-15")]
+    assert date_pairs(make_search(return_date="2027-05-11", no_return_weekdays=["mardi"]))  # retour fixe : jamais filtré
+
+
+def test_matches_stay_banned_return_weekday(make_search):
+    s = make_search(stay_days=[10], no_return_weekdays=["Mardi"])
+    assert not matches_stay(s, "2027-05-01", "2027-05-11")
+    assert matches_stay(make_search(stay_days=[10]), "2027-05-01", "2027-05-11")
+    with pytest.raises(ValueError, match="no_return_weekdays"):
+        make_search(no_return_weekdays=["funday"])
 
 
 def test_date_pairs_skip_past_departures(search):

@@ -8,6 +8,7 @@ import yaml
 from .airports import resolve_destination, resolve_origin
 
 CABINS = {"economy", "premium-economy", "business", "first"}
+DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]  # date.weekday() : lundi = 0
 MAX_ACTIVE = 3  # recherches suivies en même temps (les autres : `paused: true`)
 
 
@@ -34,6 +35,7 @@ class Search:
     alert_below: float | None = None
     layover_hours: tuple[float, float] | None = None  # durée de chaque escale, en heures (min, max)
     no_airport_change: bool = False  # escale dans le même aéroport à l'arrivée et au départ
+    no_return_weekdays: tuple[int, ...] = ()  # jours de la semaine (lundi = 0) où le retour est refusé ; séjours à durée seulement
     paused: bool = False  # gardée dans config.yaml mais plus relevée
 
 
@@ -84,6 +86,13 @@ def _search(raw: dict, defaults: dict) -> Search:
         raise ValueError(f"{name} : indique `stay_days` (ex. [10, 14]) ou `return_date`.")
     if any(d <= 0 for d in stay_days):
         raise ValueError(f"{name} : les durées de séjour doivent être positives.")
+    banned = raw.get("no_return_weekdays") or []
+    if isinstance(banned, str):
+        banned = [banned]
+    try:
+        no_return = tuple(sorted({DAYS.index(str(d).strip().lower()) for d in banned}))
+    except ValueError:
+        raise ValueError(f"{name} : `no_return_weekdays` attend des jours parmi {', '.join(DAYS)}.") from None
     cabin = raw.get("cabin", "economy")
     if cabin not in CABINS:
         raise ValueError(f"{name} : classe inconnue « {cabin} » ({', '.join(sorted(CABINS))}).")
@@ -108,7 +117,7 @@ def _search(raw: dict, defaults: dict) -> Search:
         checked_bag=bool(raw.get("checked_bag", False)),
         excluded_airlines=[str(a) for a in raw.get("excluded_airlines") or []],
         alert_below=raw.get("alert_below"), layover_hours=layover,
-        no_airport_change=bool(raw.get("no_airport_change", False)), paused=bool(raw.get("paused", False)),
+        no_airport_change=bool(raw.get("no_airport_change", False)), no_return_weekdays=no_return, paused=bool(raw.get("paused", False)),
     )
 
 

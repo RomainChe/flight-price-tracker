@@ -43,3 +43,4 @@ searches:
     depart_from: 2027-04-05
     depart_to: 2027-06-05
     stay_days: [14, 15, 16, 17]
+    no_return_weekdays: [dimanche]           # jamais de retour un dimanche (lundi … dimanche)
