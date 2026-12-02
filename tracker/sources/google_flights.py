@@ -25,7 +25,8 @@ URL = "https://www.google.com/travel/flights"
 COOKIES = {"SOCS": "CAESHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmZyIAEaBgiAo_CmBg"}
 MAX_CONSECUTIVE_ERRORS = 5
 SEEDS = 20  # combinaisons les moins chères de la veille re-vérifiées en priorité
-OPEN_JAW_DATE_PAIRS = 1  # 2 x départs x aéroports requêtes par paire de dates
+OPEN_JAW_DATE_PAIRS = 3  # paires de dates testées en open-jaw (le relevé du soir prend les 3 suivantes)
+OPEN_JAW_ORIGINS = 2  # villes de départ les moins chères : 2 x départs x aéroports requêtes par paire
 # ponytail: quart du budget réservé au détail des retours (1 requête par jour de départ, les moins chers d'abord).
 RETURN_SHARE = 4
 
@@ -161,7 +162,8 @@ def plan(search, ctx, today: date) -> list[tuple]:
             probes += [("ow", q.origin, q.dest, q.depart_date), ("ow", q.return_from, q.return_to, q.return_date)]
 
     rng = random.Random(today.toordinal())  # change chaque jour : toutes les dates finissent couvertes
-    explore = [("rt", o, d, dep, ret) for o in origins for d in dests for dep, ret in pairs]
+    done = {("rt", q.origin, q.dest, q.depart_date, q.return_date) for q in ctx.done_today if q.source == NAME}
+    explore = [p for p in (("rt", o, d, dep, ret) for o in origins for d in dests for dep, ret in pairs) if p not in done]
     rng.shuffle(explore)
     # Un passage par jour de départ avant d'en revoir un : tout le calendrier a un prix vérifié dès que le budget suffit.
     rank, seen = {}, {}
@@ -174,10 +176,13 @@ def plan(search, ctx, today: date) -> list[tuple]:
     probes += explore[:half]
 
     best_pairs = list(dict.fromkeys((q.depart_date, q.return_date) for q in seeds)) or rng.sample(pairs, min(1, len(pairs)))
-    for dep, ret in best_pairs[:OPEN_JAW_DATE_PAIRS]:
-        probes += [("ow", o, d, dep) for o in origins for d in dests]
-        probes += [("ow", d, o, ret) for d in dests for o in origins]
-    return list(dict.fromkeys(probes + explore[half:]))[:budget]
+    start = OPEN_JAW_DATE_PAIRS if ctx.done_today else 0  # 2e relevé du jour : les paires suivantes
+    cheap_origins = list(dict.fromkeys([q.origin for q in seeds] + origins))[:OPEN_JAW_ORIGINS]
+    for dep, ret in best_pairs[start:start + OPEN_JAW_DATE_PAIRS]:
+        for o in cheap_origins:  # aller et retour alternés : chaque paire de requêtes compose déjà des open-jaw
+            for d in dests:
+                probes += [("ow", o, d, dep), ("ow", d, o, ret)]
+    return [p for p in dict.fromkeys(probes + explore[half:]) if p not in done][:budget]
 
 
 def _field(number: int, payload: bytes) -> bytes:

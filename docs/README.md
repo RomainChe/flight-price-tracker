@@ -29,6 +29,7 @@ Ce projet n'a pas de `package.json` : on n'utilise ni `npm test` ni `npm run bui
 | --------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `python -m pytest -q`                   | tests sur données simulées                                                                 |
 | `python -m tracker --dry-run`           | relevé réel, e-mail écrit dans `out/email.html`, sans envoi ni écriture de l'historique    |
+| `python -m tracker --no-email`          | relevé du soir : complète l'historique sans envoyer d'e-mail                               |
 | `python -m tracker`                     | relevé, ajout à l'historique et envoi de l'e-mail                                          |
 | `python -m tracker --config autre.yaml` | autre fichier de configuration                                                             |
 | `python -m tracker.adhoc`               | recherche ponctuelle à partir des variables `SEARCH_*` (workflow « Recherche ponctuelle ») |

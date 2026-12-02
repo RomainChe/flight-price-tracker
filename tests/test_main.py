@@ -99,3 +99,13 @@ def test_paused_search_is_not_collected(setup):
     kw["sources"] = [SimpleNamespace(NAME="S", collect=lambda s, ctx: (seen.append((s.name, ctx.google_budget)) or ([], "ok")))]
     run(cfg, dry_run=True, env={}, today=date(2027, 1, 10), **kw)
     assert seen == [("Autre", 150)]
+
+def test_evening_run_stores_without_email_and_knows_morning_prices(setup):
+    cfg, tmp, kw = setup
+    seen = []
+    spy = SimpleNamespace(NAME="Spy", collect=lambda s, ctx: (seen.append(len(ctx.done_today)), ([], "ok"))[1])
+    with pytest.raises(SystemExit):
+        run(cfg, dry_run=False, env={}, today=date(2027, 1, 10), **kw)
+    run(cfg, dry_run=False, env={}, today=date(2027, 1, 10), send=False, **{**kw, "sources": kw["sources"] + [spy]})
+    assert seen == [2]
+    assert len(load_quotes(tmp / "data" / "prices.csv")) == 4

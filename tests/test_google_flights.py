@@ -220,3 +220,20 @@ def test_plan_samples_every_departure_day_before_repeating_one(make_search):
     probes = g.plan(s, Context("2027-01-10", google_budget=80), TODAY)
     days = [p[3] for p in probes if p[0] == "rt"][:20]
     assert len(set(days)) == 20
+
+def test_plan_open_jaw_alternates_legs_from_cheapest_origins(make_search):
+    s = make_search(origins=["Barcelone", "Marseille", "Nice"])
+    ctx = Context("2027-01-10", previous=[quote(650, origin="MRS")], google_budget=500)
+    ow = [p for p in g.plan(s, ctx, TODAY) if p[0] == "ow"]
+    assert ow[:2] == [("ow", "MRS", "NRT", "2027-05-01"), ("ow", "NRT", "MRS", "2027-05-11")]
+    assert {p[1] for p in ow[::2]} == {"MRS", "BCN"}  # 2 villes de départ, la moins chère d'abord
+
+
+def test_evening_plan_skips_combinations_already_priced_today(search):
+    morning = [quote(700, source=g.NAME, dep=dep, ret=ret, dest=d)
+               for d in ("NRT", "HND") for dep, ret in (("2027-05-01", "2027-05-11"), ("2027-05-02", "2027-05-12"))]
+    first = g.plan(search, Context("2027-01-10", previous=morning, google_budget=500), TODAY)
+    second = g.plan(search, Context("2027-01-10", previous=morning, done_today=morning, google_budget=500), TODAY)
+    done = {("rt", q.origin, q.dest, q.depart_date, q.return_date) for q in morning}
+    assert done <= set(first) and not done & set(second)
+    assert {p[3] for p in first if p[0] == "ow"} != {p[3] for p in second if p[0] == "ow"}  # autres paires d'open-jaw

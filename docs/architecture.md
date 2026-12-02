@@ -23,7 +23,7 @@ flight-price-tracker/
 │   └── report.py            e-mail HTML et envoi SMTP
 ├── tests/                   pytest, données simulées, aucun appel réseau
 └── .github/workflows/
-    ├── daily.yml            cron quotidien sur config.yaml, commit de l'historique
+    ├── daily.yml            cron matin (e-mail) et soir (--no-email) sur config.yaml, commit de l'historique
     └── search.yml           recherche ponctuelle, formulaire de 17 champs, sans commit
 ```
 

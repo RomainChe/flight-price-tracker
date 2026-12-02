@@ -87,7 +87,7 @@ Tout se règle dans [`config.yaml`](config.yaml), sans toucher au code.
 
 Deux workflows, dans l'onglet **Actions** :
 
-- **Suivi quotidien (config.yaml)** : la recherche de `config.yaml`, lancée chaque matin, ou à la main avec **Run workflow**.
+- **Suivi quotidien (config.yaml)** : la recherche de `config.yaml`, lancée chaque matin (avec e-mail) et chaque soir (historique seul, autres dates), ou à la main avec **Run workflow**.
   - Coche « Générer l'e-mail sans l'envoyer » pour un dry-run : l'e-mail est alors téléchargeable dans les artefacts du run.
   - Coche « Afficher dans les logs la réponse brute de l'API Travelpayouts » pour un diagnostic. Le token n'est jamais affiché.
 - **Recherche ponctuelle** : un formulaire où tu saisis la destination, les villes de départ, les dates (période de départ, plus une date de retour fixe ou des durées de séjour), les passagers, la classe, les escales (nombre, durée min et max, sans changement d'aéroport), le bagage en soute, la durée max, les compagnies exclues et le seuil d'alerte.
@@ -98,7 +98,7 @@ Le cron tourne à 6 h 17 UTC (hors heure pile, créneau le plus chargé où GitH
 
 ## Limites, en toute transparence
 
-- **Google Flights n'a pas d'API officielle.** fast-flights lit la page publique, qui peut changer ou bloquer les requêtes. Le projet s'arrête alors proprement après 5 échecs de suite et l'e-mail le signale. Pour rester discret, il fait 150 requêtes par jour au maximum, avec 2 à 5 s de pause entre chaque.
+- **Google Flights n'a pas d'API officielle.** fast-flights lit la page publique, qui peut changer ou bloquer les requêtes. Le projet s'arrête alors proprement après 5 échecs de suite et l'e-mail le signale. Pour rester discret, chaque relevé fait au plus `max_requests` requêtes (250), avec 2 à 5 s de pause entre chaque ; le relevé du soir saute les combinaisons déjà vérifiées le matin.
 - **Les open-jaw sont composés de deux allers simples**, soit deux billets séparés : Google ne fournit pas les résultats multi-destinations dans sa page, et Travelpayouts ne les a pas en cache. Un vrai billet open-jaw peut coûter moins cher.
 - **Tout n'est pas interrogé chaque jour** : il y a plus de 2 000 combinaisons. Le projet re-vérifie d'abord les 20 moins chères de la veille, puis interroge un échantillon qui change chaque jour, si bien que toutes les dates finissent par être couvertes.
 - **Pour un aller-retour Google**, la compagnie, les escales et la durée affichées sont celles de l'aller. Le retour n'est détaillé (colonne `segments`) que pour le meilleur aller-retour de chaque jour de départ : une requête de plus par jour, prise sur un quart du budget.

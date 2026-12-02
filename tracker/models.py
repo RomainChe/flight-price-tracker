@@ -43,6 +43,7 @@ class Context:
     run_date: str
     previous: list[Quote] = field(default_factory=list)  # relevés de la veille pour cette recherche
     quotes_so_far: list[Quote] = field(default_factory=list)  # relevés du jour des sources déjà passées
+    done_today: list[Quote] = field(default_factory=list)  # relevé précédent du même jour (relevé du soir)
     google_budget: int = 150
     google_pause: tuple[float, float] = (2.0, 5.0)
     token: str = ""
