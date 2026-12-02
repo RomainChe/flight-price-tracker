@@ -3,6 +3,7 @@ name: Suivi quotidien (config.yaml)
 on:
   schedule:
     - cron: "17 6 * * *"  # 6 h 17 UTC : 8 h 17 à Paris l'été, 7 h 17 l'hiver (hors heure pile, moins chargée ; GitHub peut retarder de 10 à 30 min)
+    - cron: "47 17 * * *"  # relevé du soir : complète l'historique (autres dates), sans e-mail
   workflow_dispatch:
     inputs:
       dry_run:
@@ -45,7 +46,7 @@ jobs:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
-        run: python -m tracker ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python -m tracker ${{ inputs.dry_run && '--dry-run' || '' }} ${{ github.event.schedule == '47 17 * * *' && '--no-email' || '' }}
       - name: E-mail généré (consultable même sans envoi)
         if: always()
         uses: actions/upload-artifact@v4

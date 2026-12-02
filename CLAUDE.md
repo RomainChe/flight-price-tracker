@@ -14,6 +14,7 @@ Suivi quotidien et gratuit des prix de vols aller-retour (voyage au Japon en mai
 | --- | --- |
 | `python -m pytest -q` | Tests sur données simulées, sans réseau |
 | `python -m tracker --dry-run` | Relevé réel, e-mail écrit dans `out/email.html`, sans envoi ni écriture de l'historique |
+| `python -m tracker --no-email` | Relevé du soir : complète l'historique (combinaisons pas encore vues dans la journée), sans e-mail |
 | `python -m tracker` | Relevé, ajout à l'historique et envoi de l'e-mail |
 | `python -m tracker.adhoc` | Recherche ponctuelle à partir des variables `SEARCH_*` |
 | `python -m tracker.diagnose` | Réponse brute de Travelpayouts (nécessite `TRAVELPAYOUTS_TOKEN`) |

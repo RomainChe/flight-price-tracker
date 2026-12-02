@@ -1,4 +1,4 @@
-"""Point d'entrée : python -m tracker [--dry-run] [--config config.yaml]"""
+"""Point d'entrée : python -m tracker [--dry-run] [--no-email] [--config config.yaml]"""
 import argparse
 import os
 import sys
@@ -15,8 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, sources=SOURCES,
         data_dir: Path = ROOT / "data", out_file: Path = ROOT / "out" / "email.html", fetch_baseline=travelpayouts.baseline,
-        keep_history: bool = True):
-    """keep_history=False : recherche ponctuelle, l'historique n'est ni lu ni modifié."""
+        keep_history: bool = True, send: bool = True):
+    """keep_history=False : recherche ponctuelle, l'historique n'est ni lu ni modifié.
+    send=False : relevé du soir, historique complété sans e-mail."""
     cfg = load_config(config_path)
     store = keep_history and not dry_run
     run_date = (today or date.today()).isoformat()
@@ -32,8 +33,9 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
     for search in searches:
         mine = [q for q in history if q.search == search.name and q.run_date < run_date]
         last_day = max((q.run_date for q in mine), default=None)
-        ctx = Context(run_date, previous=[q for q in mine if q.run_date == last_day], google_budget=budget,
-                      google_pause=cfg.google_pause_seconds, token=token)
+        earlier = [q for q in history if q.search == search.name and q.run_date == run_date]
+        ctx = Context(run_date, previous=earlier or [q for q in mine if q.run_date == last_day], done_today=earlier,
+                      google_budget=budget, google_pause=cfg.google_pause_seconds, token=token)
         for source in sources:
             label = f"{source.NAME} ({search.name})" if several else source.NAME
             try:
@@ -72,6 +74,9 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
     if dry_run:
         print(f"Dry-run : e-mail généré dans {out_file} (non envoyé, historique non modifié).")
         return html
+    if not send:
+        print("Historique complété, e-mail non envoyé (--no-email).")
+        return html
 
     user, password, to = env.get("GMAIL_USER"), env.get("GMAIL_APP_PASSWORD"), env.get("MAIL_TO", "")
     recipients = [r.strip() for r in to.split(",") if r.strip()]
@@ -86,9 +91,10 @@ def main():
     parser = argparse.ArgumentParser(description="Suivi quotidien des prix de billets d'avion.")
     parser.add_argument("--config", default=ROOT / "config.yaml", type=Path)
     parser.add_argument("--dry-run", action="store_true", help="génère out/email.html sans l'envoyer ni toucher à l'historique")
+    parser.add_argument("--no-email", action="store_true", help="complète l'historique sans envoyer l'e-mail (relevé du soir)")
     args = parser.parse_args()
     try:
-        run(args.config, args.dry_run)
+        run(args.config, args.dry_run, send=not args.no_email)
     except ValueError as e:  # erreur de configuration : message clair, sans trace
         sys.exit(f"Configuration invalide : {e}")
 
