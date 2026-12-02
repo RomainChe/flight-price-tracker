@@ -98,8 +98,8 @@ def test_collect_builds_round_trips_open_jaws_and_reports_failures(make_search):
 
     ctx = Context("2027-01-10", google_budget=50, google_pause=(0, 0))
     quotes, note = g.collect(s, ctx, fetch=fake_fetch, sleep=lambda _: None)
-    rt = [q for q in quotes if q.kind == "aller-retour"]
-    assert len(rt) == 3
+    rt = [q for q in quotes if q.kind == "indicatif"]  # page sans détail des vols : retour non vérifiable
+    assert len(rt) == 3 and not [q for q in quotes if q.kind == "aller-retour"]
     # prix par personne, vol à 3 escales filtré
     assert all(q.price == 800 and q.price_level == "habituel" and q.typical_low == 700 for q in rt)
     assert rt[0].history == [("2026-12-01", 750)]
@@ -210,7 +210,7 @@ def test_collect_details_the_return_of_each_day_best_round_trip(make_search):
     (q,) = [q for q in quotes if q.kind == "aller-retour"]
     detail = json.loads(q.segments)
     assert [x["flight"] for x in detail["aller"]] == ["QR 138", "QR 808"] and detail["retour"][0]["flight"] == "QR 809"
-    assert q.link == "https://g/rt | https://g/ret" and q.price == 900
+    assert q.link == "https://g/rt | https://g/ret" and q.price == 950
     assert [p for p in seen if p[0] == "ret"] == [("ret", "BCN", "NRT", "2027-05-01", "2027-05-11", aller)]
     assert note.startswith(f"{len(seen)}/{len(seen)}")
 
@@ -237,3 +237,26 @@ def test_evening_plan_skips_combinations_already_priced_today(search):
     done = {("rt", q.origin, q.dest, q.depart_date, q.return_date) for q in morning}
     assert done <= set(first) and not done & set(second)
     assert {p[3] for p in first if p[0] == "ow"} != {p[3] for p in second if p[0] == "ow"}  # autres paires d'open-jaw
+
+def test_return_leg_must_respect_layover_rules(make_search):
+    s = make_search(depart_to="2027-05-02", destination_airports=["NRT"], origins=["Barcelone"], layover_hours=[3, 6])
+    aller, retour = g.segments(ALLER, {}), g.segments(RETOUR, {})
+
+    def run(back_wait):
+        def fake_fetch(client, search, probe):
+            if probe[0] == "ret":
+                return [{"price": 760, "airlines": "QR", "stops": 1, "duration_min": None,
+                         "layovers": [(back_wait, "DOH", "DOH")], "segments": retour}], None, "https://g/ret"
+            if probe[0] == "rt":
+                price = 700 if probe[3] == "2027-05-01" else 800
+                return [{"price": price, "airlines": "QR", "stops": 1, "duration_min": 900,
+                         "layovers": [(240, "DOH", "DOH")], "segments": aller}], None, "https://g/rt"
+            return [], None, "https://g/ow"
+        quotes, _ = g.collect(s, Context("2027-01-10", google_budget=6, google_pause=(0, 0)), fetch=fake_fetch,
+                              sleep=lambda _: None)
+        return {(q.depart_date, q.kind): q.price for q in quotes}
+
+    # retour avec 11 h 25 d'escale : l'offre est écartée ; le jour dont le retour n'a pas été vu reste indicatif
+    assert run(685) == {("2027-05-02", "indicatif"): 800}
+    # retour dans la règle : prix de la page retour (celui du billet complet)
+    assert run(240) == {("2027-05-01", "aller-retour"): 760, ("2027-05-02", "indicatif"): 800}

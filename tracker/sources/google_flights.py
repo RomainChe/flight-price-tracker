@@ -17,7 +17,7 @@ from selectolax.lexbor import LexborHTMLParser
 
 from ..airports import ALLOWED_ORIGIN_AIRPORTS, city_name, country_name
 from ..config import passes_filters
-from ..models import Leg, Quote, combine_one_ways, date_pairs, dump_segments
+from ..models import INDICATIVE, Leg, Quote, combine_one_ways, date_pairs, dump_segments
 
 NAME = "Google Flights"
 URL = "https://www.google.com/travel/flights"
@@ -288,6 +288,7 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
     returns = sorted(best_per_day.values(), key=lambda q: q.price)[:ctx.google_budget // RETURN_SHARE]
     if consecutive >= MAX_CONSECUTIVE_ERRORS:
         returns = []
+    verified = set()
     for q in returns:
         sleep(random.uniform(*ctx.google_pause))
         aller = json.loads(q.segments)["aller"]
@@ -302,8 +303,15 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
                     and passes_filters(search, f["stops"], None, f["airlines"], f.get("layovers"))),
                    key=lambda f: f["price"], default=None)
         if back:
+            q.price = round(back["price"] / pax, 2)  # page retour : prix du billet complet avec ce retour
             q.segments = dump_segments(aller, back["segments"])
             q.link += f" | {url}"
+            verified.add(id(q))
+        else:  # aucun retour dans les règles (escales, attente, compagnies) : offre écartée
+            quotes.remove(q)
+    for q in quotes:  # Google ne filtre que l'aller : retour non vu = prix indicatif (calendrier seulement)
+        if q.kind == "aller-retour" and id(q) not in verified:
+            q.kind = INDICATIVE
     probes = probes + returns
 
     note = f"{done - errors}/{len(probes)} requêtes réussies"
