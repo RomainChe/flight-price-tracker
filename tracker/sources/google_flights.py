@@ -7,6 +7,7 @@ avec deux allers simples.
 """
 import base64
 import json
+import logging
 import random
 import time
 from datetime import UTC, date, datetime, timedelta
@@ -18,6 +19,8 @@ from selectolax.lexbor import LexborHTMLParser
 from ..airports import ALLOWED_ORIGIN_AIRPORTS, city_name, country_name
 from ..config import passes_filters
 from ..models import INDICATIVE, Leg, Quote, combine_one_ways, date_pairs, dump_segments
+
+log = logging.getLogger("tracker")  # journal du run (stderr), configuré par __main__
 
 NAME = "Google Flights"
 URL = "https://www.google.com/travel/flights"
@@ -248,6 +251,7 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
             flights, insight, url = fetch(client, search, probe)
             consecutive = 0
         except Exception as e:  # une requête ratée ne doit pas arrêter les autres
+            log.warning("google %s : %s", probe[:4], e)
             errors, consecutive, last_error = errors + 1, consecutive + 1, str(e)
             if consecutive >= MAX_CONSECUTIVE_ERRORS:
                 break
@@ -295,6 +299,7 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
         try:
             flights, _, url = fetch(client, search, ("ret", q.origin, q.dest, q.depart_date, q.return_date, aller))
         except Exception as e:
+            log.warning("google retour %s %s→%s : %s", q.depart_date, q.origin, q.dest, e)
             errors, last_error = errors + 1, str(e)
             continue
         finally:

@@ -4,6 +4,7 @@ Un appel couvre un mois entier. Le cache ne propose que des allers-retours class
 les open-jaw sont composés avec deux allers simples.
 """
 import json
+import logging
 import time
 from dataclasses import replace
 from datetime import date
@@ -13,6 +14,8 @@ from urllib.request import Request, urlopen
 from ..airports import tp_city
 from ..config import checks_layovers, passes_filters
 from ..models import INDICATIVE, Leg, Quote, combine_one_ways, date_pairs, matches_stay
+
+log = logging.getLogger("tracker")  # journal du run (stderr), configuré par __main__
 
 NAME = "Aviasales / Travelpayouts"
 API = "https://api.travelpayouts.com"
@@ -65,6 +68,7 @@ def collect(search, ctx, get=get, sleep=time.sleep):
         try:
             rows = get("/aviasales/v3/prices_for_dates", params, ctx.token)
         except Exception as e:
+            log.warning("travelpayouts %s→%s %s : %s", origin, dest, month, e)
             errors, last_error = errors + 1, str(e)
             continue
         for r in rows:
@@ -115,7 +119,12 @@ def baseline(search, token: str, get=get, sleep=time.sleep) -> list[dict]:
                     "period_type": "month", "beginning_of_period": last_year, "one_way": "false",
                     "show_to_affiliates": "false", "sorting": "price", "limit": 1000,
                 }
-                for r in get("/v2/prices/latest", params, token):
+                try:
+                    found = get("/v2/prices/latest", params, token)
+                except Exception as e:  # un mois en panne ne prive pas les autres de leur historique
+                    log.warning("travelpayouts historique %s→%s %s : %s", origin, dest, month, e)
+                    continue
+                for r in found:
                     if r.get("value") and r.get("depart_date"):
                         rows.append({
                             "search": search.name, "source": NAME, "origin": r.get("origin", origin),
