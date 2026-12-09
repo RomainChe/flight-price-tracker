@@ -45,6 +45,7 @@ class Context:
     quotes_so_far: list[Quote] = field(default_factory=list)  # relevés du jour des sources déjà passées
     done_today: list[Quote] = field(default_factory=list)  # relevé précédent du même jour (relevé du soir)
     google_budget: int = 150
+    google_used: int = 0  # requêtes Google faites : le reste du budget passe aux recherches suivantes
     google_pause: tuple[float, float] = (2.0, 5.0)
     token: str = ""
 

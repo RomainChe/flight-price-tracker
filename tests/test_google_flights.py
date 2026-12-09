@@ -79,8 +79,16 @@ def test_plan_prioritises_yesterday_cheapest_then_open_jaw_then_sampling(search)
 
 
 def test_plan_respects_budget(search):
-    # un quart du budget reste pour le détail des retours
-    assert len(g.plan(search, Context("2027-01-10", google_budget=10), TODAY)) == 8
+    # une requête par jour de départ (3 ici) reste pour le détail des retours
+    assert len(g.plan(search, Context("2027-01-10", google_budget=10), TODAY)) == 7
+    # au plus un tiers du budget
+    assert len(g.plan(search, Context("2027-01-10", google_budget=6), TODAY)) == 4
+
+
+def test_fixed_dates_keep_a_single_return_request(make_search):
+    s = make_search(depart_to="2027-05-01")
+    assert g.return_reserve(s, Context("2027-01-10", google_budget=30), TODAY) == 1
+    assert len(g.plan(s, Context("2027-01-10", google_budget=30), TODAY)) == 29
 
 
 def test_collect_builds_round_trips_open_jaws_and_reports_failures(make_search):
@@ -252,8 +260,8 @@ def test_return_leg_must_respect_layover_rules(make_search):
                 return [{"price": price, "airlines": "QR", "stops": 1, "duration_min": 900,
                          "layovers": [(240, "DOH", "DOH")], "segments": aller}], None, "https://g/rt"
             return [], None, "https://g/ow"
-        quotes, _ = g.collect(s, Context("2027-01-10", google_budget=6, google_pause=(0, 0)), fetch=fake_fetch,
-                              sleep=lambda _: None)
+        quotes, _ = g.collect(s, Context("2027-01-10", google_budget=5, google_pause=(0, 0)), fetch=fake_fetch,
+                              sleep=lambda _: None)  # budget 5 : 4 requêtes (2 allers-retours), 1 seul retour vérifié
         return {(q.depart_date, q.kind): q.price for q in quotes}
 
     # retour avec 11 h 25 d'escale : l'offre est écartée ; le jour dont le retour n'a pas été vu reste indicatif

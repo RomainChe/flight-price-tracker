@@ -100,6 +100,20 @@ def test_paused_search_is_not_collected(setup):
     run(cfg, dry_run=True, env={}, today=date(2027, 1, 10), **kw)
     assert seen == [("Autre", 150)]
 
+def test_unused_google_budget_goes_to_next_search(setup):
+    cfg, tmp, kw = setup
+    cfg.write_text("google: {max_requests: 200}\n" + CONFIG + "  - {name: Autre, origins: [Marseille], destination: Japon, depart_from: 2027-05-01, depart_to: 2027-05-01, stay_days: [10]}\n", encoding="utf-8")
+    seen = []
+
+    def collect(s, ctx):
+        seen.append(ctx.google_budget)
+        ctx.google_used += 40
+        return [], "ok"
+    kw["sources"] = [SimpleNamespace(NAME="S", collect=collect)]
+    run(cfg, dry_run=True, env={}, today=date(2027, 1, 10), **kw)
+    assert seen == [100, 160]
+
+
 def test_evening_run_stores_without_email_and_knows_morning_prices(setup):
     cfg, tmp, kw = setup
     seen = []

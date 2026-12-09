@@ -32,12 +32,13 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
     baseline = storage.load_baseline(baseline_path) if keep_history else []
     token = env.get("TRAVELPAYOUTS_TOKEN", "")
     searches = cfg.active
-    budget = max(1, cfg.google_max_requests // max(1, len(searches)))
+    remaining = cfg.google_max_requests  # ponytail: le reste ne passe qu'aux recherches suivantes (mettre la plus petite en premier)
     several = len(searches) > 1
 
     sections, statuses, subject = [], [], cfg.email_subject
     sources_ok = []  # une entrée par source et par recherche : toutes fausses = run en échec
-    for search in searches:
+    for i, search in enumerate(searches):
+        budget = max(1, remaining // (len(searches) - i))
         mine = [q for q in history if q.search == search.name and q.run_date < run_date]
         last_day = max((q.run_date for q in mine), default=None)
         earlier = [q for q in history if q.search == search.name and q.run_date == run_date]
@@ -57,6 +58,7 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
                 statuses.append((label, False, str(e)))
                 sources_ok.append(False)
             ctx.quotes_so_far += quotes
+        remaining -= ctx.google_used
         stored = keep_cheapest(ctx.quotes_so_far)
         today_quotes = [q for q in stored if q.kind != INDICATIVE]  # prix indicatifs : calendrier seulement
 

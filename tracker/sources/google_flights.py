@@ -30,8 +30,8 @@ MAX_CONSECUTIVE_ERRORS = 5
 SEEDS = 20  # combinaisons les moins chères de la veille re-vérifiées en priorité
 OPEN_JAW_DATE_PAIRS = 3  # paires de dates testées en open-jaw (le relevé du soir prend les 3 suivantes)
 OPEN_JAW_ORIGINS = 2  # villes de départ les moins chères : 2 x départs x aéroports requêtes par paire
-# ponytail: quart du budget réservé au détail des retours (1 requête par jour de départ, les moins chers d'abord).
-RETURN_SHARE = 4
+# Détail des retours : 1 requête par jour de départ (les moins chers d'abord), au plus un tiers du budget.
+RETURN_SHARE = 3
 
 
 def _day(ms: int) -> str:
@@ -145,6 +145,11 @@ def level(price: float, low: float, high: float) -> str:
     return "bas" if price < low else "élevé" if price > high else "habituel"
 
 
+def return_reserve(search, ctx, today: date) -> int:
+    """Requêtes gardées pour la page « retour » : une par jour de départ, plafonnées à budget // RETURN_SHARE."""
+    return min(len({dep for dep, _ in date_pairs(search, today)}), ctx.google_budget // RETURN_SHARE)
+
+
 def plan(search, ctx, today: date) -> list[tuple]:
     """Requêtes du jour, par priorité : moins chères de la veille, moitié de l'échantillon tournant,
     open-jaw autour des meilleures dates, puis le reste de l'échantillon."""
@@ -174,7 +179,7 @@ def plan(search, ctx, today: date) -> list[tuple]:
         seen[p[3]] = seen.get(p[3], 0) + 1
         rank[p] = seen[p[3]]
     explore.sort(key=rank.get)
-    budget = ctx.google_budget - ctx.google_budget // RETURN_SHARE
+    budget = ctx.google_budget - return_reserve(search, ctx, today)
     half = max(0, budget - len(probes)) // 2
     probes += explore[:half]
 
@@ -289,7 +294,7 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
     best_per_day: dict = {}
     for q in sorted((q for q in quotes if q.kind == "aller-retour" and q.segments), key=lambda q: q.price):
         best_per_day.setdefault(q.depart_date, q)
-    returns = sorted(best_per_day.values(), key=lambda q: q.price)[:ctx.google_budget // RETURN_SHARE]
+    returns = sorted(best_per_day.values(), key=lambda q: q.price)[:return_reserve(search, ctx, today)]
     if consecutive >= MAX_CONSECUTIVE_ERRORS:
         returns = []
     verified = set()
@@ -318,6 +323,7 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
         if q.kind == "aller-retour" and id(q) not in verified:
             q.kind = INDICATIVE
     probes = probes + returns
+    ctx.google_used += done
 
     note = f"{done - errors}/{len(probes)} requêtes réussies"
     if consecutive >= MAX_CONSECUTIVE_ERRORS:
