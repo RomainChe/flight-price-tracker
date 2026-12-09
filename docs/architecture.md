@@ -6,7 +6,6 @@
 flight-price-tracker/
 ├── config.yaml              trajets, dates, filtres, seuils (aucun secret)
 ├── data/prices.csv          historique des relevés (ajout seul, commité par le workflow)
-├── data/baseline.csv        prix de l'an dernier (Travelpayouts), récupérés une fois par recherche
 ├── tracker/
 │   ├── __main__.py          orchestration : sources → stockage → analyse → expert → e-mail
 │   ├── adhoc.py             recherche ponctuelle : formulaire GitHub (SEARCH_*) → config → run sans historique
@@ -41,7 +40,6 @@ flight-price-tracker/
    - l'indicateur Google ;
    - le percentile ;
    - la tendance sur 7 jours et sur l'historique Google ;
-   - les prix de l'an dernier ;
    - le seuil d'alerte.
 
    La confiance dépend du volume de données disponibles.
@@ -67,4 +65,4 @@ flight-price-tracker/
 
 ## Diagnostic Travelpayouts
 
-`python -m tracker.diagnose`, ou le workflow lancé à la main avec `diagnostic` coché, affiche la réponse brute de l'API pour trois requêtes témoins, sans afficher le token. Vérifié le 3 octobre 2026 : les champs utilisés par le code correspondent à la réponse réelle. En revanche, `v2/prices/latest` ne renvoie rien pour l'an dernier, car le cache ne conserve les prix que 2 à 7 jours.
+`python -m tracker.diagnose`, ou le workflow lancé à la main avec `diagnostic` coché, affiche la réponse brute de l'API pour deux requêtes témoins, sans afficher le token. Vérifié le 3 octobre 2026 : les champs utilisés par le code correspondent à la réponse réelle. `v2/prices/latest` ne renvoyait rien pour l'an dernier (le cache ne conserve les prix que 2 à 7 jours) : cet historique a été retiré le 2026-12-09.

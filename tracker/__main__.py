@@ -9,7 +9,7 @@ from pathlib import Path
 from . import analysis, expert, report, storage
 from .config import load_config
 from .models import INDICATIVE, Context, keep_cheapest
-from .sources import SOURCES, travelpayouts
+from .sources import SOURCES
 
 ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("tracker")
@@ -20,16 +20,15 @@ class AllSourcesDown(RuntimeError):
 
 
 def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, sources=SOURCES,
-        data_dir: Path = ROOT / "data", out_file: Path = ROOT / "out" / "email.html", fetch_baseline=travelpayouts.baseline,
+        data_dir: Path = ROOT / "data", out_file: Path = ROOT / "out" / "email.html",
         keep_history: bool = True, send: bool = True):
     """keep_history=False : recherche ponctuelle, l'historique n'est ni lu ni modifié.
     send=False : relevé du soir, historique complété sans e-mail."""
     cfg = load_config(config_path)
     store = keep_history and not dry_run
     run_date = (today or date.today()).isoformat()
-    quotes_path, baseline_path = data_dir / "prices.csv", data_dir / "baseline.csv"
+    quotes_path = data_dir / "prices.csv"
     history = storage.load_quotes(quotes_path) if keep_history else []
-    baseline = storage.load_baseline(baseline_path) if keep_history else []
     token = env.get("TRAVELPAYOUTS_TOKEN", "")
     searches = cfg.active
     remaining = cfg.google_max_requests  # ponytail: le reste ne passe qu'aux recherches suivantes (mettre la plus petite en premier)
@@ -67,21 +66,10 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
         today_quotes = [q for q in stored + [q for q in earlier if (q.source, q.combo) not in fresh]
                         if q.kind != INDICATIVE]  # prix indicatifs : calendrier seulement
 
-        search_baseline = [r for r in baseline if r["search"] == search.name]
-        if not search_baseline and token:
-            try:
-                search_baseline = fetch_baseline(search, token)
-                statuses.append((f"Historique de l'an dernier ({search.name})", True, f"{len(search_baseline)} prix récupérés"))
-                if store:
-                    storage.append_baseline(baseline_path, search_baseline)
-            except Exception as e:
-                log.warning("historique de l'an dernier (%s) en échec : %s", search.name, e, exc_info=True)
-                statuses.append((f"Historique de l'an dernier ({search.name})", False, str(e)))
-
         if store:
             storage.append_quotes(quotes_path, stored)
         a = analysis.analyze(search, today_quotes, mine + today_quotes, run_date)
-        advice = expert.recommend(search, a, search_baseline, date.fromisoformat(run_date))
+        advice = expert.recommend(search, a, date.fromisoformat(run_date))
         sections.append(report.section(search, a, advice))
         alert = alert or bool(a.get("alerts"))
         if a["best"] and (top is None or a["best"].price < top[0].price):

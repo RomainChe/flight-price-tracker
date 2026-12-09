@@ -7,7 +7,6 @@ from pathlib import Path
 from .models import Quote
 
 QUOTE_FIELDS = [f.name for f in fields(Quote) if f.name not in ("history", "layovers")]
-BASELINE_FIELDS = ["search", "source", "origin", "dest", "depart_date", "return_date", "found_at", "price"]
 INT_FIELDS = {"stops", "duration_min"}
 FLOAT_FIELDS = {"price", "typical_low", "typical_high"}
 
@@ -54,14 +53,3 @@ def load_quotes(path: Path) -> list[Quote]:
 
 def append_quotes(path: Path, quotes: list[Quote]):
     _append(path, QUOTE_FIELDS, [asdict(q) for q in quotes])
-
-
-def load_baseline(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    with open(path, newline="", encoding="utf-8") as f:
-        return [{**row, "price": float(row["price"])} for row in csv.DictReader(f)]
-
-
-def append_baseline(path: Path, rows: list[dict]):
-    _append(path, BASELINE_FIELDS, rows)

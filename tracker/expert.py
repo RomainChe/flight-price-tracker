@@ -65,7 +65,7 @@ def buying_window(dep: date, peak: bool) -> tuple[date, date]:
     return months_before(dep, early), months_before(dep, late)
 
 
-def recommend(search, analysis: dict, baseline: list[dict], today: date) -> dict:
+def recommend(search, analysis: dict, today: date) -> dict:
     best = analysis.get("best")
     if not best:
         return {"decision": "SURVEILLER", "confidence": "faible", "window": "", "reasons": ["Aucun prix trouvé aujourd'hui."], "limits": []}
@@ -103,17 +103,6 @@ def recommend(search, analysis: dict, baseline: list[dict], today: date) -> dict
         score += 1 if week[1] > 0 else -1
         reasons.append(f"tendance sur 7 jours : {week[0]:+} € ({week[1]:+} %)")
 
-    last_year = [r["price"] for r in baseline]
-    if last_year:
-        ref = median(last_year)
-        if best.price < ref * 0.9:
-            score += 1
-        elif best.price > ref * 1.1:
-            score -= 1
-        reasons.append(f"l'an dernier, les prix relevés pour ces dates tournaient autour de {ref:.0f} € ({len(last_year)} relevés)")
-    else:
-        limits.append("aucune donnée fiable de l'an dernier pour ce trajet : on applique les règles générales du secteur")
-
     reasons += notes
     if today < start:
         decision = "ACHETER" if score >= 3 else "ATTENDRE"
@@ -125,7 +114,7 @@ def recommend(search, analysis: dict, baseline: list[dict], today: date) -> dict
         decision = "ACHETER"
         reasons.append("le départ approche : les prix montent en général fortement dans les deux derniers mois")
 
-    data_points = (analysis["days_tracked"] >= 14) + (analysis["days_tracked"] >= 45) + bool(g) + bool(last_year)
+    data_points = (analysis["days_tracked"] >= 14) + (analysis["days_tracked"] >= 45) + bool(g)
     confidence = "élevée" if data_points >= 3 else "moyenne" if data_points == 2 else "faible"
     if analysis["days_tracked"] < 14:
         limits.append(f"seulement {analysis['days_tracked']} jour(s) d'historique : la précision augmentera avec les relevés")

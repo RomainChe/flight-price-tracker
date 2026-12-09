@@ -102,35 +102,3 @@ def collect(search, ctx, get=get, sleep=time.sleep):
     if errors == len(requests):
         raise RuntimeError(note)
     return quotes, note
-
-
-def baseline(search, token: str, get=get, sleep=time.sleep) -> list[dict]:
-    """Prix trouvés l'an passé pour les mêmes mois de départ (référence saisonnière), depuis BCN, les départs configurés et Paris."""
-    months = sorted({d[:7] for d, _ in date_pairs(search)})
-    origins = sorted({tp_city(a) for a in search.origin_airports} | {"PAR", "BCN"})
-    dests = [search.dest_country] if search.dest_country else sorted({tp_city(a) for a in search.dest_airports})
-    rows = []
-    for origin in origins:
-        for dest in dests:
-            for month in months:
-                last_year = f"{int(month[:4]) - 1}{month[4:]}-01"
-                params = {
-                    "currency": search.currency.lower(), "origin": origin, "destination": dest,
-                    "period_type": "month", "beginning_of_period": last_year, "one_way": "false",
-                    "show_to_affiliates": "false", "sorting": "price", "limit": 1000,
-                }
-                try:
-                    found = get("/v2/prices/latest", params, token)
-                except Exception as e:  # un mois en panne ne prive pas les autres de leur historique
-                    log.warning("travelpayouts historique %s→%s %s : %s", origin, dest, month, e)
-                    continue
-                for r in found:
-                    if r.get("value") and r.get("depart_date"):
-                        rows.append({
-                            "search": search.name, "source": NAME, "origin": r.get("origin", origin),
-                            "dest": r.get("destination", dest), "depart_date": r["depart_date"],
-                            "return_date": r.get("return_date") or "", "found_at": _day(r.get("found_at")),
-                            "price": float(r["value"]),
-                        })
-                sleep(PAUSE_SECONDS)
-    return rows

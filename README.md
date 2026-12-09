@@ -19,7 +19,7 @@ Un second workflow, **Recherche ponctuelle**, lance une recherche unique sur n'i
 | Source | Coût | Ce qu'elle apporte |
 | --- | --- | --- |
 | Google Flights, via [fast-flights](https://github.com/AWeirdDev/fast-flights) | gratuit, sans clé | prix actuels, indicateur « bas / habituel / élevé », environ 60 jours d'historique par trajet |
-| [Aviasales / Travelpayouts Data API](https://www.travelpayouts.com/) | token gratuit | tout un mois en une requête (prix du cache des recherches des utilisateurs), prix de l'an dernier |
+| [Aviasales / Travelpayouts Data API](https://www.travelpayouts.com/) | token gratuit | tout un mois en une requête (prix du cache des recherches des utilisateurs) |
 
 Sources écartées :
 
@@ -101,7 +101,7 @@ Le cron tourne à 6 h 17 UTC (hors heure pile, créneau le plus chargé où GitH
 - **Google Flights n'a pas d'API officielle.** fast-flights lit la page publique, qui peut changer ou bloquer les requêtes. Le projet s'arrête alors proprement après 5 échecs de suite et l'e-mail le signale. Pour rester discret, chaque relevé fait au plus `max_requests` requêtes (250), avec 2 à 5 s de pause entre chaque ; le relevé du soir saute les combinaisons déjà vérifiées le matin.
 - **Les open-jaw sont composés de deux allers simples**, soit deux billets séparés : Google ne fournit pas les résultats multi-destinations dans sa page, et Travelpayouts ne les a pas en cache. Un vrai billet open-jaw peut coûter moins cher.
 - **Tout n'est pas interrogé chaque jour** : il y a plus de 2 000 combinaisons. Le projet re-vérifie d'abord les 20 moins chères de la veille, puis interroge un échantillon qui change chaque jour, si bien que toutes les dates finissent par être couvertes.
-- **Pour un aller-retour Google**, la compagnie, les escales et la durée affichées sont celles de l'aller. Le retour n'est détaillé (colonne `segments`) que pour le meilleur aller-retour de chaque jour de départ : une requête de plus par jour, prise sur un quart du budget.
+- **Pour un aller-retour Google**, la compagnie, les escales et la durée affichées sont celles de l'aller. Le retour n'est détaillé (colonne `segments`) que pour le meilleur aller-retour de chaque jour de départ : une requête de plus par jour de départ, au plus un tiers du budget.
 - **Travelpayouts sert des prix en cache**, qui peuvent dater de quelques jours. Sa base ne couvre que la classe économique. Comme le cache contient des séjours de toutes durées, il accepte un écart de ±2 jours par rapport à `stay_days`, et l'e-mail affiche la durée réelle.
-- **Historique de l'an dernier** : le projet le demande à Travelpayouts, depuis Barcelone, Paris et les villes de départ configurées. Je n'ai pas trouvé de jeu de données public et gratuit fiable pour l'Europe → Asie. Faute de données, l'e-mail le dit et la recommandation s'appuie sur les règles générales du secteur.
+- **Pas d'historique de l'an dernier** : le cache Travelpayouts ne garde que les prix récents de départs futurs (la demande pour l'an passé revenait toujours vide, retirée le 2026-12-09) et je n'ai pas trouvé de jeu de données public et gratuit fiable pour l'Europe → Asie. La recommandation s'appuie sur l'historique de prix de Google, nos relevés et les règles générales du secteur.
 - **Les règles de la recommandation sont un barème simple** : achat long-courrier 6 à 2 mois avant le départ, 8 à 4 mois en haute saison (Golden Week, ponts français). Elles se basent aussi sur la position du prix et la tendance. La confiance augmente avec les jours d'historique accumulés.

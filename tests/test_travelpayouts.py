@@ -79,15 +79,3 @@ def test_collect_all_requests_failing_raises(search):
     with pytest.raises(RuntimeError, match="503"):
         tp.collect(search, Context("2027-01-10", token="t"), get=down, sleep=lambda _: None)
 
-
-def test_baseline_queries_last_year_by_country_including_paris(search):
-    calls = []
-
-    def get(path, params, token):
-        calls.append(params)
-        return [{"origin": params["origin"], "destination": "TYO", "value": 820, "depart_date": "2026-05-04",
-                 "return_date": "2026-05-18", "found_at": "2026-01-20T10:00:00Z"}]
-    rows = tp.baseline(search, "t", get=get, sleep=lambda _: None)
-    assert {c["origin"] for c in calls} == {"BCN", "MRS", "PAR"}
-    assert all(c["destination"] == "JP" and c["beginning_of_period"] == "2026-05-01" for c in calls)
-    assert rows[0]["price"] == 820 and rows[0]["found_at"] == "2026-01-20"

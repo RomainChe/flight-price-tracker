@@ -53,12 +53,12 @@ def test_buying_window_is_earlier_in_peak_season():
     assert buying_window(dep, peak=True)[0] < date(2026, 10, 1)
 
 
-def advice(search, price, today, days_tracked=0, level=None, baseline=()):
+def advice(search, price, today, days_tracked=0, level=None):
     best = quote(price, dep="2027-05-26", ret="2027-06-05")  # hors jours fériés
     if level:
         best.price_level, best.typical_low, best.typical_high = level, 700, 1000
     a = {"best": best, "google": best if level else None, "percentile": None, "days_tracked": days_tracked, "changes": {}}
-    return recommend(search, a, list(baseline), today)
+    return recommend(search, a, today)
 
 
 def test_too_early_means_wait_unless_exceptional(search):
@@ -79,6 +79,6 @@ def test_late_means_buy(search):
 def test_confidence_and_transparency_about_missing_data(search):
     poor = advice(search, 900, date(2027, 1, 10))
     assert poor["confidence"] == "faible"
-    assert any("aucune donnée fiable" in t for t in poor["limits"])
-    rich = advice(search, 900, date(2027, 1, 10), days_tracked=60, level="habituel", baseline=[{"price": 1000}])
+    assert any("indicateur de prix Google indisponible" in t for t in poor["limits"])
+    rich = advice(search, 900, date(2027, 1, 10), days_tracked=60, level="habituel")
     assert rich["confidence"] == "élevée" and rich["limits"] == []

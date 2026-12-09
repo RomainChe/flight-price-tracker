@@ -13,7 +13,7 @@ from test_main import CONFIG, source
 def test_source_en_panne_journalisee_en_error(tmp_path, caplog):
     cfg = tmp_path / "config.yaml"
     cfg.write_text(CONFIG, encoding="utf-8")
-    kw = dict(data_dir=tmp_path / "data", out_file=tmp_path / "e.html", fetch_baseline=lambda s, t: [])
+    kw = dict(data_dir=tmp_path / "data", out_file=tmp_path / "e.html")
     with caplog.at_level(logging.WARNING, "tracker"):
         run(cfg, dry_run=True, env={}, today=date(2027, 1, 10), sources=[source("Panne", error="HTTP 503"), source("Fake", [680, 900])], **kw)
     assert [(r.levelname, r.getMessage()) for r in caplog.records] == [("ERROR", "Panne en échec : HTTP 503")]
@@ -25,7 +25,7 @@ def test_toutes_les_sources_en_panne_font_echouer_le_run_apres_l_email(tmp_path)
     out = tmp_path / "e.html"
     with pytest.raises(AllSourcesDown):
         run(cfg, dry_run=True, env={}, today=date(2027, 1, 10), sources=[source("A", error="x"), source("B", error="y")],
-            data_dir=tmp_path / "data", out_file=out, fetch_baseline=lambda s, t: [])
+            data_dir=tmp_path / "data", out_file=out)
     assert "❌ A : x" in out.read_text(encoding="utf-8")  # l'e-mail montre quand même l'état des sources
 
 

@@ -33,8 +33,7 @@ def setup(tmp_path):
     cfg = tmp_path / "config.yaml"
     cfg.write_text(CONFIG, encoding="utf-8")
     sources = [source("Panne", error="HTTP 503"), source("Fake", [680, 900])]
-    kwargs = dict(sources=sources, data_dir=tmp_path / "data", out_file=tmp_path / "out" / "email.html",
-                  fetch_baseline=lambda s, t: [])
+    kwargs = dict(sources=sources, data_dir=tmp_path / "data", out_file=tmp_path / "out" / "email.html")
     return cfg, tmp_path, kwargs
 
 

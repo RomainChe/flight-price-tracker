@@ -27,7 +27,7 @@ Déploiement : aucun. Les workflows `.github/workflows/daily.yml` (cron quotidie
 
 ```text
 config.yaml        trajets, dates, filtres, seuils (aucun secret)
-data/              prices.csv (historique) et baseline.csv (prix de l'an dernier)
+data/              prices.csv (historique des relevés)
 tracker/           orchestration (__main__), config, airports, models, storage, analysis, expert, report
 tracker/sources/   une source = un module avec NAME et collect(search, ctx)
 tests/             pytest, sources injectées, aucun appel réseau
