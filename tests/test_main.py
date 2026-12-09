@@ -77,6 +77,25 @@ def test_one_off_search_neither_reads_nor_writes_history(setup, monkeypatch):
     assert sent and "680" in sent[0]
 
 
+def test_subject_shows_cheapest_search_and_email_counts_earlier_run_of_the_day(setup, monkeypatch):
+    cfg, tmp, kw = setup
+    cfg.write_text(CONFIG + "  - {name: Flexible, origins: [Barcelone, Marseille], destination: Japon, depart_from: 2027-05-01, depart_to: 2027-05-03, stay_days: [10]}\n", encoding="utf-8")
+    sent = []
+    monkeypatch.setattr("tracker.report.send_email", lambda html, subject, *a: sent.append((subject, html)))
+    env = {"GMAIL_USER": "u", "GMAIL_APP_PASSWORD": "p", "MAIL_TO": "a@x.fr"}
+    def offer(s, price, run_date, **kw):
+        q = quote(price, run_date, source="S", **kw)
+        q.search = s.name
+        return [q], "ok"
+    evening = SimpleNamespace(NAME="S", collect=lambda s, ctx: offer(s, 600 if s.name == "Flexible" else 1400, ctx.run_date))
+    morning = SimpleNamespace(NAME="S", collect=lambda s, ctx: offer(s, 1300, ctx.run_date, origin="MRS"))
+    run(cfg, dry_run=False, env=env, today=date(2027, 1, 10), send=False, **{**kw, "sources": [evening]})
+    run(cfg, dry_run=False, env=env, today=date(2027, 1, 10), **{**kw, "sources": [morning]})
+    subject, html = sent[0]
+    assert "600 € (Flexible)" in subject  # la recherche la moins chère, relevé précédent du jour compris
+    assert "Meilleur prix du jour : 1 300 €" in html  # 5-22 mai : 1 400 € du relevé précédent battu
+
+
 def test_indicative_prices_are_stored_but_never_the_best(setup):
     cfg, tmp, kw = setup
 

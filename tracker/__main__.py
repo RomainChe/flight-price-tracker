@@ -36,6 +36,8 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
     several = len(searches) > 1
 
     sections, statuses, subject = [], [], cfg.email_subject
+    top = None  # (meilleure offre, conseil, recherche) toutes recherches confondues : objet de l'e-mail
+    alert = False
     sources_ok = []  # une entrée par source et par recherche : toutes fausses = run en échec
     for i, search in enumerate(searches):
         budget = max(1, remaining // (len(searches) - i))
@@ -60,7 +62,10 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
             ctx.quotes_so_far += quotes
         remaining -= ctx.google_used
         stored = keep_cheapest(ctx.quotes_so_far)
-        today_quotes = [q for q in stored if q.kind != INDICATIVE]  # prix indicatifs : calendrier seulement
+        # relevé précédent du même jour compris (comme l'onglet Voyages de Jarvis), le plus récent l'emporte
+        fresh = {(q.source, q.combo) for q in stored}
+        today_quotes = [q for q in stored + [q for q in earlier if (q.source, q.combo) not in fresh]
+                        if q.kind != INDICATIVE]  # prix indicatifs : calendrier seulement
 
         search_baseline = [r for r in baseline if r["search"] == search.name]
         if not search_baseline and token:
@@ -78,10 +83,15 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
         a = analysis.analyze(search, today_quotes, mine + today_quotes, run_date)
         advice = expert.recommend(search, a, search_baseline, date.fromisoformat(run_date))
         sections.append(report.section(search, a, advice))
-        if a["best"] and search is searches[0]:
-            subject += f" : {a['best'].price:.0f} € · {advice['decision']}"
-            if a["alerts"]:
-                subject = "🔔 " + subject
+        alert = alert or bool(a.get("alerts"))
+        if a["best"] and (top is None or a["best"].price < top[0].price):
+            top = (a["best"], advice, search)
+
+    if top:
+        best, advice, search = top
+        subject += f" : {best.price:.0f} €{f' ({search.name})' if several else ''} · {advice['decision']}"
+    if alert:
+        subject = "🔔 " + subject
 
     html = report.build_email(run_date, sections, statuses)
     out_file.parent.mkdir(parents=True, exist_ok=True)
