@@ -2,7 +2,7 @@ name: Suivi quotidien (config.yaml)
 
 on:
   schedule:  # sautés si la variable de dépôt MINIPC_DISPATCH vaut on : le mini-PC de JARVIS lance alors le relevé à l'heure (jarvis-tracker.timer)
-    - cron: "17 6 * * *"  # 6 h 17 UTC : 8 h 17 à Paris l'été, 7 h 17 l'hiver (hors heure pile, moins chargée ; GitHub peut retarder de 10 à 30 min)
+    - cron: "17 6 * * *"  # 6 h 17 UTC : 8 h 17 à Paris l'été, 7 h 17 l'hiver (hors heure pile, moins chargée ; GitHub les retarde souvent de 1 à 6 h)
     - cron: "47 17 * * *"  # relevé du soir : complète l'historique (autres dates), sans e-mail
   workflow_dispatch:
     inputs:
@@ -32,8 +32,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false  # jeton absent de .git/config : seul le commit le reçoit
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -54,7 +56,7 @@ jobs:
         run: python -m tracker ${{ inputs.dry_run && '--dry-run' || '' }} ${{ (github.event.schedule == '47 17 * * *' || inputs.no_email) && '--no-email' || '' }}
       - name: E-mail généré (consultable même sans envoi)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: email
           path: out/email.html
@@ -62,11 +64,14 @@ jobs:
           retention-days: 7
       - name: Commit de l'historique
         if: always() && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           [ -d data ] || { echo "Aucun historique à commiter."; exit 0; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/
           git diff --cached --quiet || git commit -m "Relevé des prix du $(date -u +%F)"
-          git pull --rebase  # main a pu avancer pendant le run (commit poussé entre-temps)
-          git push
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git pull --rebase "$remote" "$GITHUB_REF_NAME"  # la branche a pu avancer pendant le run
+          git push "$remote" "HEAD:$GITHUB_REF_NAME"

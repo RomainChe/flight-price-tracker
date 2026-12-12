@@ -5,7 +5,7 @@ Suivi quotidien et gratuit des prix de vols aller-retour (voyage au Japon en mai
 ## Stack
 
 - Python 3.12, bibliothèque standard autant que possible (`csv`, `smtplib`, `urllib`, `statistics`).
-- `fast-flights` 3.1.0 (+ `typing_extensions`, non déclaré par lui), `PyYAML`, `pytest`. Environnement `.venv`, pip.
+- `fast-flights` 3.1.0 (+ `typing_extensions`, non déclaré par lui), `primp`, `selectolax`, `protobuf` (importés directement), `PyYAML`, `pytest`, tous épinglés. Environnement `.venv`, pip.
 - Sources : Google Flights (via fast-flights) et l'API Data Travelpayouts. Historique en CSV commité.
 
 ## Commandes
@@ -21,7 +21,7 @@ Suivi quotidien et gratuit des prix de vols aller-retour (voyage au Japon en mai
 
 Pas de `package.json` : ni `npm test` ni `npm run build`. Terminé = `python -m pytest -q` passe.
 
-Déploiement : aucun. Les workflows `.github/workflows/daily.yml` (cron quotidien) et `search.yml` (recherche ponctuelle) tournent sur `main`. Ne lance jamais un workflow sans mon accord : il envoie un e-mail.
+Déploiement : aucun. Les workflows `.github/workflows/daily.yml` (relevés matin et soir, lancés par le mini-PC de JARVIS si la variable `MINIPC_DISPATCH` vaut `on`, sinon par cron) et `search.yml` (recherche ponctuelle) tournent sur `main`. Ne lance jamais un workflow sans mon accord : il envoie un e-mail.
 
 ## Dossiers
 
@@ -45,6 +45,7 @@ docs/              doc technique
 
 ## Où c'est
 
+- `docs/PLAN.md` : plan, checklist, progression, prochaines actions.
 - `docs/README.md` : stack, installation, commandes, variables d'environnement.
 - `docs/architecture.md` : dossiers, flux d'une exécution, choix techniques, diagnostic Travelpayouts.
 - `README.md` : guide utilisateur (secrets, configuration, limites).

@@ -223,6 +223,23 @@ def test_collect_details_the_return_of_each_day_best_round_trip(make_search):
     assert note.startswith(f"{len(seen)}/{len(seen)}")
 
 
+def test_return_page_price_updates_google_price_level(make_search):
+    s = make_search(depart_to="2027-05-01", destination_airports=["NRT"], origins=["Barcelone"])
+    aller, retour = g.segments(ALLER, {}), g.segments(RETOUR, {})
+
+    def fake_fetch(client, search, probe):
+        if probe[0] == "ret":
+            return [{"price": 1100, "airlines": "QR", "stops": 1, "duration_min": None, "layovers": [(600, "DOH", "DOH")],
+                     "segments": retour}], None, "https://g/ret"
+        if probe[0] == "rt":
+            return [{"price": 900, "airlines": "QR", "stops": 1, "duration_min": 900, "segments": aller}], \
+                {"low": 700, "high": 1000, "history": []}, "https://g/rt"
+        return [], None, "https://g/ow"
+    quotes, _ = g.collect(s, Context("2027-01-10", google_budget=8, google_pause=(0, 0)), fetch=fake_fetch, sleep=lambda _: None)
+    (q,) = [q for q in quotes if q.kind == "aller-retour"]
+    assert q.price == 1100 and q.price_level == "élevé"  # niveau recalculé sur le prix du billet complet
+
+
 def test_plan_samples_every_departure_day_before_repeating_one(make_search):
     s = make_search(depart_from="2027-05-01", depart_to="2027-05-20", stay_days=[10, 14])
     probes = g.plan(s, Context("2027-01-10", google_budget=80), TODAY)

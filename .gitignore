@@ -3,6 +3,7 @@ __pycache__/
 .pytest_cache/
 out/
 .env
+*.tmp
 
 # Notes Claude perso et sauvegardes
 CLAUDE.local.md
