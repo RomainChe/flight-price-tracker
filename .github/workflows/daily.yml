@@ -1,13 +1,17 @@
 name: Suivi quotidien (config.yaml)
 
 on:
-  schedule:
+  schedule:  # sautés si la variable de dépôt MINIPC_DISPATCH vaut on : le mini-PC de JARVIS lance alors le relevé à l'heure (jarvis-tracker.timer)
     - cron: "17 6 * * *"  # 6 h 17 UTC : 8 h 17 à Paris l'été, 7 h 17 l'hiver (hors heure pile, moins chargée ; GitHub peut retarder de 10 à 30 min)
     - cron: "47 17 * * *"  # relevé du soir : complète l'historique (autres dates), sans e-mail
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Générer l'e-mail sans l'envoyer (ni modifier l'historique)"
+        type: boolean
+        default: false
+      no_email:
+        description: "Relevé du soir : compléter l'historique sans e-mail"
         type: boolean
         default: false
       diagnostic:
@@ -24,6 +28,7 @@ concurrency:
 
 jobs:
   track:
+    if: github.event_name != 'schedule' || vars.MINIPC_DISPATCH != 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -46,7 +51,7 @@ jobs:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
-        run: python -m tracker ${{ inputs.dry_run && '--dry-run' || '' }} ${{ github.event.schedule == '47 17 * * *' && '--no-email' || '' }}
+        run: python -m tracker ${{ inputs.dry_run && '--dry-run' || '' }} ${{ (github.event.schedule == '47 17 * * *' || inputs.no_email) && '--no-email' || '' }}
       - name: E-mail généré (consultable même sans envoi)
         if: always()
         uses: actions/upload-artifact@v4
