@@ -94,7 +94,7 @@ Deux workflows, dans l'onglet **Actions** :
   - Le run envoie l'e-mail, sans toucher à l'historique ni à `config.yaml`.
   - La règle « départ de Barcelone ou de France » s'applique aussi.
 
-Le cron tourne à 6 h 17 UTC (hors heure pile, créneau le plus chargé où GitHub saute parfois des runs), soit 8 h 17 à Paris l'été et 7 h 17 l'hiver. GitHub n'exécute les crons que sur la **branche par défaut** du dépôt.
+Le cron tourne à 6 h 17 UTC (hors heure pile, créneau le plus chargé où GitHub saute parfois des runs), soit 8 h 17 à Paris l'été et 7 h 17 l'hiver. GitHub n'exécute les crons que sur la **branche par défaut** du dépôt, et souvent avec 1 à 6 h de retard. Avec la variable de dépôt `MINIPC_DISPATCH` à `on` (Settings → Secrets and variables → Actions → Variables), les crons sont sautés : le mini-PC de JARVIS lance le relevé à 7 h 17 et 18 h 47 (`workflow_dispatch`, `no_email` le soir). Effacer la variable rétablit les crons.
 
 ## Limites, en toute transparence
 
