@@ -20,7 +20,6 @@ class Search:
     origin_city: dict  # aéroport -> libellé de ville
     destination: str
     dest_airports: list[str]
-    dest_country: str | None
     depart_from: date
     depart_to: date
     stay_days: list[int] = field(default_factory=list)
@@ -73,9 +72,9 @@ def _search(raw: dict, defaults: dict) -> Search:
         for code in resolve_origin(label):
             origin_city[code] = str(label)
     if raw.get("destination_airports"):
-        dest_airports, country = [c.upper() for c in raw["destination_airports"]], None
+        dest_airports = [c.upper() for c in raw["destination_airports"]]
     else:
-        dest_airports, country = resolve_destination(raw["destination"])
+        dest_airports, _ = resolve_destination(raw["destination"])
 
     start, end = _date(raw.get("depart_from"), f"{name}.depart_from"), _date(raw.get("depart_to"), f"{name}.depart_to")
     if end < start:
@@ -110,7 +109,7 @@ def _search(raw: dict, defaults: dict) -> Search:
 
     return Search(
         name=name, origins=[str(o) for o in origins], origin_airports=list(origin_city), origin_city=origin_city,
-        destination=str(raw["destination"]), dest_airports=dest_airports, dest_country=country,
+        destination=str(raw["destination"]), dest_airports=dest_airports,
         depart_from=start, depart_to=end, stay_days=stay_days, return_date=return_date,
         passengers=passengers, cabin=cabin, currency=str(raw.get("currency", "EUR")).upper(),
         max_stops=raw.get("max_stops"), max_duration_hours=raw.get("max_duration_hours"),

@@ -314,6 +314,8 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
                    key=lambda f: f["price"], default=None)
         if back:
             q.price = round(back["price"] / pax, 2)  # page retour : prix du billet complet avec ce retour
+            if q.typical_low is not None:
+                q.price_level = level(q.price, q.typical_low, q.typical_high)
             q.segments = dump_segments(aller, back["segments"])
             q.link += f" | {url}"
             verified.add(id(q))

@@ -1,0 +1,51 @@
+# PLAN — flight-price-tracker
+
+## 1. Plan général
+
+- **Objectif** : suivre chaque jour, gratuitement, les prix des vols aller-retour pour le voyage au Japon (5–22 mai 2027, plus une recherche flexible avril–juin) et recevoir chaque matin un conseil ACHETER / ATTENDRE / SURVEILLER par e-mail.
+- **Périmètre** : départs Barcelone ou France, sources gratuites (Google Flights via fast-flights, Travelpayouts), historique CSV commité, recherche ponctuelle par formulaire GitHub, données lues par l'onglet Voyages de JARVIS.
+- **Stack** : Python 3.12 (stdlib + fast-flights, PyYAML, pytest), GitHub Actions (dépôt public), relevés lancés par le mini-PC de JARVIS.
+
+## 2. Implémentation par étapes
+
+Étapes terminées (archivées) :
+
+1. Suivi quotidien de base (oct. 2026) : 2 sources, CSV, analyse, expert, e-mail HTML, cron. Critère : `python -m pytest -q` vert et e-mail reçu.
+2. Recherche ponctuelle et diagnostic (oct. 2026) : `search.yml`, `tracker.adhoc`, `tracker.diagnose`, séjours Travelpayouts à ±2 jours. Critère : formulaire lancé, e-mail reçu.
+3. Règles d'escales (nov. 2026) : Google seul juge quand escales/durée contrôlées, prix Travelpayouts « indicatifs », recherche flexible. Critère : tests d'escales verts.
+4. Voyages v2 pour JARVIS (déc. 2026) : vols détaillés aller + retour, 3 suivis actifs, `no_return_weekdays`, relevé du soir, budget Google partagé, journal au contrat de l'onglet Logs. Critère : tests verts, calendrier JARVIS rempli.
+5. Déclenchement par le mini-PC (12 déc. 2026) : `workflow_dispatch` à heure fixe, crons sautés si `MINIPC_DISPATCH=on`. Critère : run `workflow_dispatch` vert.
+
+Étape en cours :
+
+6. Entretien et durcissement. Critère : `python -m pytest -q` vert, aucun avertissement dans les annotations des runs, docs alignées sur le code.
+
+## 3. Checklist
+
+- [x] Étape 1 : suivi quotidien de base
+- [x] Étape 2 : recherche ponctuelle et diagnostic
+- [x] Étape 3 : règles d'escales
+- [x] Étape 4 : Voyages v2
+- [x] Étape 5 : déclenchement par le mini-PC
+- [x] 1. Check-up décembre 2026 : docs resynchronisées, code mort (`dest_country`), indicateur Google recalculé sur le prix de la page « retour »
+- [x] 2. Actions GitHub en Node 24 (`checkout@v5`, `setup-python@v6`, `upload-artifact@v7`) dans `daily.yml` et `search.yml`
+- [x] 3. Épingler dans `requirements.txt` les paquets importés directement (`primp` 2.0.1, `selectolax` 0.4.13, `protobuf` 7.36.2)
+- [x] 4. `daily.yml` : `persist-credentials: false` au checkout, jeton d'écriture seulement à l'étape de commit (aussi `persist-credentials: false` dans `search.yml`)
+- [ ] 6. Après merge : run manuel de `daily.yml` en dry-run (aucun e-mail), sans annotation « Node.js 20 is deprecated » et commit de l'historique sauté
+- [ ] 5. Recalibrer le barème de `expert.py` quand l'historique couvrira une saison (printemps 2027)
+
+## 4. Progression
+
+9 / 11 cases cochées : **82 %**.
+
+## 5. Prochaines actions
+
+1. Tâche 6 : après le merge de la PR du check-up, lancer `daily.yml` à la main avec `dry_run` coché (aucun e-mail, historique intact) et vérifier qu'aucune annotation Node 20 n'apparaît. Le prochain relevé réel validera le `push` par `GH_TOKEN`.
+2. Tâche 5 : recalibrer le barème de `expert.py` au printemps 2027.
+3. Après le voyage (fin mai 2027) : mettre les recherches en `paused: true` ou décider de la suite.
+
+## Décisions
+
+- CSV plutôt que SQLite (diff git minimal) ; Google Flights seul juge des escales ; historique de l'an dernier retiré (Travelpayouts ne le renvoyait jamais) ; relevés lancés par le mini-PC car les crons GitHub partent avec 1 à 6 h de retard.
+- 2026-12-12 : actions en Node 24 (`checkout@v5`, `setup-python@v6`, `upload-artifact@v7`, dernière majeure, même usage) ; `primp`, `selectolax`, `protobuf` épinglés aux versions du `.venv` ; checkout sans jeton persistant, jeton passé seulement à l'étape de commit (le job garde `contents: write`, GitHub ne règle pas les permissions par étape).
+- 2026-12-12 : skill `flight-tracker` (hors dépôt, `~/.claude/skills/flight-tracker`) réparée.

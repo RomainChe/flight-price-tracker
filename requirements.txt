@@ -1,4 +1,7 @@
 fast-flights==3.1.0
 typing_extensions==4.16.0  # requis par fast-flights 3.1.0 mais non déclaré
+primp==2.0.1  # importé directement (tracker/sources/google_flights.py)
+selectolax==0.4.13  # importé directement (tracker/sources/google_flights.py)
+protobuf==7.36.2  # module flights_pb2 de fast-flights utilisé directement
 PyYAML==6.0.3
 pytest==9.1.1
