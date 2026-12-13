@@ -39,9 +39,12 @@ searches:
     return_date: 2027-05-22                   # date de retour fixe (sinon stay_days: [10, 14, 21])
     paused: true                              # remplacée par le voyage du samedi au samedi (recherche 2)
 
-  # 2. Le voyage voulu : départ un samedi entre le 5 avril et le 5 juin, retour le samedi 14 jours après.
+  # 2. Le voyage voulu : départ un samedi entre le 5 avril et le 5 juin, retour le samedi 14 jours après, à deux.
   - name: Japon flexible avril-juin 2027
     depart_from: 2027-04-05
     depart_to: 2027-06-05
     stay_days: [14]
     no_return_weekdays: [lundi, mardi, mercredi, jeudi, vendredi, dimanche]   # retour le samedi seulement, donc départ le samedi
+    passengers: 2
+    layover_hours: [2, 6]                    # chaque escale entre 2 h et 6 h
+    alert_below: 650
