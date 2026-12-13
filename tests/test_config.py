@@ -39,6 +39,8 @@ def test_example_config_is_valid():
 def test_example_config_has_a_flexible_search_around_the_wanted_date():
     wanted, flex = load_config("config.yaml").searches
     assert flex.return_date is None and flex.stay_days == [14] and flex.passengers == 2
+    assert set(flex.no_return_weekdays) == {0, 1, 2, 3, 4, 6}  # retour le samedi seulement : voyage du samedi au samedi
+    assert wanted.paused and not flex.paused
     assert flex.depart_from < wanted.depart_from < flex.depart_to  # fourchette d'environ 2 mois autour de la date voulue
     assert (flex.depart_to - flex.depart_from).days <= 62
     assert (flex.max_stops, flex.no_airport_change) == (wanted.max_stops, wanted.no_airport_change) and flex.layover_hours == (2, 6)

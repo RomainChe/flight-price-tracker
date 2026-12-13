@@ -10,7 +10,7 @@ Chaque matin, GitHub Actions :
 4. donne une recommandation **ACHETER / ATTENDRE / SURVEILLER**, avec un niveau de confiance et une fenêtre d'achat estimée ;
 5. t'envoie un récapitulatif HTML par e-mail.
 
-Suivi configuré : voyage au Japon du 5 au 22 mai 2027 (plus une recherche « flexible » : meilleur prix pour 14 à 17 jours, départ du 5 avril au 5 juin), au départ de Barcelone, Paris, Marseille, Lyon, Nice ou Toulouse. Le projet compare tous les aéroports internationaux japonais, avec 2 escales au maximum, chacune de 3 à 6 h et sans changer d'aéroport.
+Suivi configuré : voyage au Japon à deux, 14 jours du samedi au samedi, départ entre le 5 avril et le 5 juin 2027 (la recherche à dates fixes du 5 au 22 mai est en pause), au départ de Barcelone, Paris, Marseille, Lyon, Nice ou Toulouse. Le projet compare tous les aéroports internationaux japonais, avec 2 escales au maximum, chacune de 3 à 6 h et sans changer d'aéroport.
 
 Un second workflow, **Recherche ponctuelle**, lance une recherche unique sur n'importe quelle destination, avec des critères saisis dans un formulaire.
 

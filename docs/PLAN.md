@@ -32,11 +32,12 @@
 - [x] 3. Épingler dans `requirements.txt` les paquets importés directement (`primp` 2.0.1, `selectolax` 0.4.13, `protobuf` 7.36.2)
 - [x] 4. `daily.yml` : `persist-credentials: false` au checkout, jeton d'écriture seulement à l'étape de commit (aussi `persist-credentials: false` dans `search.yml`)
 - [ ] 6. Après merge : run manuel de `daily.yml` en dry-run (aucun e-mail), sans annotation « Node.js 20 is deprecated » et commit de l'historique sauté
+- [x] 7. Voyage à deux du samedi au samedi : `passengers: 2`, recherche flexible à 14 jours avec retour le samedi, recherche du 5–22 mai en pause (2026-12-13)
 - [ ] 5. Recalibrer le barème de `expert.py` quand l'historique couvrira une saison (printemps 2027)
 
 ## 4. Progression
 
-9 / 11 cases cochées : **82 %**.
+10 / 12 cases cochées : **83 %**.
 
 ## 5. Prochaines actions
 
