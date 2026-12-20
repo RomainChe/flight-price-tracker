@@ -41,7 +41,7 @@ class Quote:
 class Context:
     """Ce qu'une source reçoit en plus de la recherche."""
     run_date: str
-    previous: list[Quote] = field(default_factory=list)  # relevés de la veille pour cette recherche
+    previous: list[Quote] = field(default_factory=list)  # historique de cette recherche (calendrier des jours)
     quotes_so_far: list[Quote] = field(default_factory=list)  # relevés du jour des sources déjà passées
     done_today: list[Quote] = field(default_factory=list)  # relevé précédent du même jour (relevé du soir)
     google_budget: int = 150
