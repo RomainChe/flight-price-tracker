@@ -158,6 +158,19 @@ def test_collect_raises_blocked_below_ten_percent_success_even_with_prices(make_
     assert quotes and "timeout" in note
 
 
+def test_collect_renews_the_connection_every_80_requests(make_search, monkeypatch):
+    s = make_search(depart_to="2027-06-30", stay_days=[13, 14, 15])
+    monkeypatch.setattr(g, "new_client", object)  # un objet neuf à chaque connexion
+    clients = []
+
+    def fake_fetch(client, search, probe):
+        clients.append(client)
+        return [], None, "https://g"
+    g.collect(s, Context("2027-01-10", google_budget=200, google_pause=(0, 0)), fetch=fake_fetch, sleep=lambda _: None)
+    assert len(clients) > 160 and len(set(map(id, clients))) == -(-len(clients) // 80)
+    assert clients[79] is clients[0] and clients[80] is not clients[79]
+
+
 def test_fetch_asks_google_for_the_checked_bag(make_search, monkeypatch):
     seen = {}
     real = g.create_query
