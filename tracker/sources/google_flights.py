@@ -33,6 +33,12 @@ OPEN_JAW_DATE_PAIRS = 3  # paires de dates testées en open-jaw (le relevé du s
 OPEN_JAW_ORIGINS = 2  # villes de départ les moins chères : 2 x départs x aéroports requêtes par paire
 # Détail des retours : 1 requête par jour de départ (les moins chers d'abord), au plus BEST_DAYS et un tiers du budget.
 RETURN_SHARE = 3
+# Google ferme la connexion HTTP/2 vers la 100e requête (avertissement « h2 connection driver error ») : on la renouvelle avant.
+RECONNECT_EVERY = 80
+
+
+def new_client() -> Client:
+    return Client(impersonate="chrome_145", impersonate_os="macos", referer=True, cookie_store=True)
 
 
 def _day(ms: int) -> str:
@@ -255,7 +261,7 @@ def fetch(client, search, probe) -> tuple[list[dict], dict | None, str]:
 def collect(search, ctx, fetch=fetch, sleep=time.sleep):
     today = date.fromisoformat(ctx.run_date)
     probes = plan(search, ctx, today)
-    client = Client(impersonate="chrome_145", impersonate_os="macos", referer=True, cookie_store=True)
+    client = new_client()
     pax = search.passengers
     quotes, outs, backs = [], [], []
     done = errors = consecutive = 0
@@ -263,6 +269,8 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
     for i, probe in enumerate(probes):
         if i:
             sleep(random.uniform(*ctx.google_pause))
+        if i and i % RECONNECT_EVERY == 0:
+            client = new_client()
         try:
             flights, insight, url = fetch(client, search, probe)
             consecutive = 0
@@ -311,6 +319,8 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
     verified = set()
     for q in returns:
         sleep(random.uniform(*ctx.google_pause))
+        if done % RECONNECT_EVERY == 0:
+            client = new_client()
         aller = json.loads(q.segments)["aller"]
         try:
             flights, _, url = fetch(client, search, ("ret", q.origin, q.dest, q.depart_date, q.return_date, aller))

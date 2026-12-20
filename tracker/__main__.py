@@ -126,10 +126,6 @@ def main():
     args = parser.parse_args()
     # Journal sur stderr (log du run GitHub Actions), au format du contrat de l'onglet Logs de Jarvis.
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    # primp note en WARNING chaque connexion HTTP/2 que Google ferme (~100 requêtes) ; la requête suivante en ouvre une
-    # autre (250/250 réussies le 2026-12-20). Une requête ratée reste journalisée par la source (WARNING google …).
-    for handler in logging.root.handlers:
-        handler.addFilter(lambda r: not r.getMessage().startswith("h2 connection driver error"))
     try:
         run(args.config, args.dry_run, send=not args.no_email, data_file=args.data)
     except RunFailed as e:
