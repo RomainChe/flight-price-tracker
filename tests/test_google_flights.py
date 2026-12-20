@@ -68,14 +68,25 @@ def test_level():
     assert [g.level(p, 720, 1000) for p in (700, 800, 1100)] == ["bas", "habituel", "élevé"]
 
 
-def test_plan_prioritises_yesterday_cheapest_then_open_jaw_then_sampling(search):
-    ctx = Context("2027-01-10", previous=[quote(900), quote(650, origin="MRS", dest="HND", rf="KIX", rt="BCN")],
-                  google_budget=500)
-    probes = g.plan(search, ctx, TODAY)
-    assert probes[:3] == [("ow", "MRS", "HND", "2027-05-01"), ("ow", "KIX", "BCN", "2027-05-11"),
-                          ("rt", "BCN", "NRT", "2027-05-01", "2027-05-11")]
+def test_plan_verifies_best_days_at_every_stay_then_open_jaw_then_calendar(make_search):
+    s = make_search(stay_days=[9, 10, 11])
+    previous = [quote(900), quote(650, origin="MRS", dest="HND", rf="KIX", rt="BCN"),
+                quote(500, run_date="2027-01-01", dep="2027-05-02", ret="2027-05-12"),  # remplacé par le relevé suivant
+                quote(800, run_date="2027-01-09", dep="2027-05-02", ret="2027-05-12")]
+    probes = g.plan(s, Context("2027-01-10", previous=previous, google_budget=500), TODAY)
+    assert probes[:6] == [("rt", "MRS", "HND", "2027-05-01", r) for r in ("2027-05-10", "2027-05-11", "2027-05-12")] + [
+        ("rt", "BCN", "NRT", "2027-05-02", r) for r in ("2027-05-11", "2027-05-12", "2027-05-13")]
+    assert probes[6:8] == [("ow", "MRS", "NRT", "2027-05-01"), ("ow", "NRT", "MRS", "2027-05-11")]
     assert len(probes) == len(set(probes))
-    assert len([p for p in probes if p[0] == "rt"]) == 2 * 7 * 3  # 2 départs x 7 aéroports x 3 paires de dates
+    grid = set(g.calendar(s, g.date_pairs(s, TODAY)))
+    assert len(grid) == 3 * 2 * 7 and grid <= set(probes)  # 3 jours x 2 départs x 7 aéroports, séjour du milieu (10 j)
+
+
+def test_first_plan_without_history_is_the_calendar(make_search):
+    s = make_search(stay_days=[13, 14, 15], destination_airports=["NRT", "HND", "KIX"])
+    probes = g.plan(s, Context("2027-01-10", google_budget=30), TODAY)
+    assert sorted(probes) == sorted(g.calendar(s, g.date_pairs(s, TODAY)))  # 3 jours x 2 x 3 = 18 cases, 14 j
+    assert {g.date.fromisoformat(p[4]) - g.date.fromisoformat(p[3]) for p in probes} == {g.timedelta(days=14)}
 
 
 def test_plan_respects_budget(search):
@@ -88,7 +99,7 @@ def test_plan_respects_budget(search):
 def test_fixed_dates_keep_a_single_return_request(make_search):
     s = make_search(depart_to="2027-05-01")
     assert g.return_reserve(s, Context("2027-01-10", google_budget=30), TODAY) == 1
-    assert len(g.plan(s, Context("2027-01-10", google_budget=30), TODAY)) == 29
+    assert len(g.plan(s, Context("2027-01-10", google_budget=10), TODAY)) == 9
 
 
 def test_collect_builds_round_trips_open_jaws_and_reports_failures(make_search):
@@ -104,7 +115,7 @@ def test_collect_builds_round_trips_open_jaws_and_reports_failures(make_search):
         price = 500 if probe[1] in ("BCN", "MRS") else 300
         return [{"price": price, "airlines": "AF", "stops": 0, "duration_min": 800}], None, f"https://g/{probe[1]}"
 
-    ctx = Context("2027-01-10", google_budget=50, google_pause=(0, 0))
+    ctx = Context("2027-01-10", previous=[quote(900)], google_budget=50, google_pause=(0, 0))  # open-jaw : autour d'un jour connu
     quotes, note = g.collect(s, ctx, fetch=fake_fetch, sleep=lambda _: None)
     rt = [q for q in quotes if q.kind == "indicatif"]  # page sans détail des vols : retour non vérifiable
     assert len(rt) == 3 and not [q for q in quotes if q.kind == "aller-retour"]
@@ -271,11 +282,25 @@ def test_return_page_price_updates_google_price_level(make_search):
     assert q.price == 1100 and q.price_level == "élevé"  # niveau recalculé sur le prix du billet complet
 
 
-def test_plan_samples_every_departure_day_before_repeating_one(make_search):
-    s = make_search(depart_from="2027-05-01", depart_to="2027-05-20", stay_days=[10, 14])
-    probes = g.plan(s, Context("2027-01-10", google_budget=80), TODAY)
-    days = [p[3] for p in probes if p[0] == "rt"][:20]
-    assert len(set(days)) == 20
+def test_calendar_covers_every_pair_every_day_over_two_days_of_runs(make_search):
+    # fenêtre réelle : 5 avril - 5 juin sans dimanche, 2 départs x 3 arrivées = 324 cases, 250 requêtes par relevé
+    s = make_search(depart_from="2027-04-05", depart_to="2027-06-05", stay_days=[13, 14, 15],
+                    destination_airports=["NRT", "HND", "KIX"], depart_weekdays=["lundi", "mardi", "mercredi", "jeudi",
+                                                                                 "vendredi", "samedi"])
+    days = [g.date(2027, 4, 5) + g.timedelta(days=i) for i in range(30)]
+    best = [quote(600 + i, origin="BCN", dest="NRT", dep=d.isoformat(), ret=(d + g.timedelta(days=14)).isoformat())
+            for i, d in enumerate(days) if d.weekday() != 6]
+    grid = set(g.calendar(s, g.date_pairs(s, TODAY)))
+    assert len(grid) == 54 * 6
+    seen = set()
+    for day in (TODAY, TODAY + g.timedelta(days=1)):
+        for evening in (False, True):
+            ctx = Context(day.isoformat(), previous=best, done_today=[quote(1)] if evening else [], google_budget=250)
+            probes = g.plan(s, ctx, day)
+            assert len(probes) == 250 - 20  # 20 pages retour gardées
+            assert len({p[3] for p in probes[:20 * 3]}) == 20  # 20 meilleurs jours x 3 durées
+            seen |= set(probes)
+    assert grid <= seen
 
 def test_plan_open_jaw_alternates_legs_from_cheapest_origins(make_search):
     s = make_search(origins=["Barcelone", "Marseille", "Nice"])

@@ -34,11 +34,12 @@
 - [ ] 6. Après merge : run manuel de `daily.yml` en dry-run (aucun e-mail), sans annotation « Node.js 20 is deprecated » et commit de l'historique sauté
 - [x] 7. Voyage à deux du samedi au samedi : `passengers: 2`, recherche flexible à 14 jours avec retour le samedi, recherche du 5–22 mai en pause (2026-12-13)
 - [x] 8. Relevé local (plan 21 T2 de JARVIS, 2026-12-20) : `--data`, `depart_weekdays`, séjours de 13 à 15 jours, bagage en soute, moins de 10 % de requêtes Google réussies = ERROR et code 1, Google coupé dans `config.yaml`
+- [x] 9. Calendrier Google (plan 21 T5 de JARVIS, 2026-12-20) : chaque paire d'aéroports à chaque jour de départ, grille tournante sur ~3 jours, les 20 meilleurs jours vérifiés à chaque durée ; aucune dépendance ajoutée
 - [ ] 5. Recalibrer le barème de `expert.py` quand l'historique couvrira une saison (printemps 2027)
 
 ## 4. Progression
 
-11 / 13 cases cochées : **85 %**.
+12 / 14 cases cochées : **86 %**.
 
 ## 5. Prochaines actions
 
@@ -48,6 +49,7 @@
 
 ## Décisions
 
+- 2026-12-20 : calendrier natif de Google (RPC `GetCalendarGraph`) inutilisable, il exige un jeton anti-robot du navigateur (erreur 13, testé ce jour) ; la bibliothèque fli 0.11.1 fait elle aussi une page par date, donc pas installée. Grille tournante choisie par le propriétaire (plutôt que 636 requêtes d'un coup ou une page multi-aéroports qui ne couvre que 5 paires sur 12).
 - 2026-12-20 : Google Flights coupé sur GitHub Actions (`max_requests: 0`), ses IP y sont bloquées depuis le 16/12 ; relevé Google en local par le mini-PC (`--data` hors du dépôt). Seuil de blocage : 10 % des requêtes prévues, car l'arrêt après 5 échecs de suite coupe le relevé tôt.
 
 - CSV plutôt que SQLite (diff git minimal) ; Google Flights seul juge des escales ; historique de l'an dernier retiré (Travelpayouts ne le renvoyait jamais) ; relevés lancés par le mini-PC car les crons GitHub partent avec 1 à 6 h de retard.

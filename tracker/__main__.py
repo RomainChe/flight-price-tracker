@@ -48,9 +48,8 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
     for i, search in enumerate(searches):
         budget = max(1, remaining // (len(searches) - i))
         mine = [q for q in history if q.search == search.name and q.run_date < run_date]
-        last_day = max((q.run_date for q in mine), default=None)
         earlier = [q for q in history if q.search == search.name and q.run_date == run_date]
-        ctx = Context(run_date, previous=earlier or [q for q in mine if q.run_date == last_day], done_today=earlier,
+        ctx = Context(run_date, previous=mine + earlier, done_today=earlier,
                       google_budget=budget, google_pause=cfg.google_pause_seconds, token=token)
         for source in sources:
             label = f"{source.NAME} ({search.name})" if several else source.NAME
@@ -127,6 +126,10 @@ def main():
     args = parser.parse_args()
     # Journal sur stderr (log du run GitHub Actions), au format du contrat de l'onglet Logs de Jarvis.
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # primp note en WARNING chaque connexion HTTP/2 que Google ferme (~100 requêtes) ; la requête suivante en ouvre une
+    # autre (250/250 réussies le 2026-12-20). Une requête ratée reste journalisée par la source (WARNING google …).
+    for handler in logging.root.handlers:
+        handler.addFilter(lambda r: not r.getMessage().startswith("h2 connection driver error"))
     try:
         run(args.config, args.dry_run, send=not args.no_email, data_file=args.data)
     except RunFailed as e:

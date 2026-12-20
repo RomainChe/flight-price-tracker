@@ -28,10 +28,10 @@ URL = "https://www.google.com/travel/flights"
 COOKIES = {"SOCS": "CAESHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmZyIAEaBgiAo_CmBg"}
 MAX_CONSECUTIVE_ERRORS = 5
 MIN_SUCCESS_RATE = 0.10  # en dessous : Google bloque (IP de GitHub Actions), le relevé ne vaut rien
-SEEDS = 20  # combinaisons les moins chères de la veille re-vérifiées en priorité
+BEST_DAYS = 20  # jours de départ les moins chers du calendrier, vérifiés à chaque relevé (chaque durée, retour lu)
 OPEN_JAW_DATE_PAIRS = 3  # paires de dates testées en open-jaw (le relevé du soir prend les 3 suivantes)
 OPEN_JAW_ORIGINS = 2  # villes de départ les moins chères : 2 x départs x aéroports requêtes par paire
-# Détail des retours : 1 requête par jour de départ (les moins chers d'abord), au plus un tiers du budget.
+# Détail des retours : 1 requête par jour de départ (les moins chers d'abord), au plus BEST_DAYS et un tiers du budget.
 RETURN_SHARE = 3
 
 
@@ -147,51 +147,61 @@ def level(price: float, low: float, high: float) -> str:
 
 
 def return_reserve(search, ctx, today: date) -> int:
-    """Requêtes gardées pour la page « retour » : une par jour de départ, plafonnées à budget // RETURN_SHARE."""
-    return min(len({dep for dep, _ in date_pairs(search, today)}), ctx.google_budget // RETURN_SHARE)
+    """Requêtes gardées pour la page « retour » : une par meilleur jour de départ, plafonnées à budget // RETURN_SHARE."""
+    return min(len({dep for dep, _ in date_pairs(search, today)}), BEST_DAYS, ctx.google_budget // RETURN_SHARE)
+
+
+def calendar(search, pairs) -> list[tuple]:
+    """Grille du calendrier : chaque paire d'aéroports à chaque jour de départ, séjour du milieu (14 j pour 13 à 15).
+
+    Le calendrier de Google (RPC GetCalendarGraph) exige un jeton anti-robot du navigateur : une page par case."""
+    stays = sorted(search.stay_days)
+    mid = stays[len(stays) // 2] if stays else 0
+    ret_of = {}
+    for dep, ret in pairs:
+        gap = abs((date.fromisoformat(ret) - date.fromisoformat(dep)).days - mid)
+        if dep not in ret_of or gap < ret_of[dep][0]:
+            ret_of[dep] = (gap, ret)
+    return [("rt", o, d, dep, ret) for dep, (_, ret) in sorted(ret_of.items())
+            for o in search.origin_airports for d in search.dest_airports]
 
 
 def plan(search, ctx, today: date) -> list[tuple]:
-    """Requêtes du jour, par priorité : moins chères de la veille, moitié de l'échantillon tournant,
-    open-jaw autour des meilleures dates, puis le reste de l'échantillon."""
+    """Requêtes du jour, par priorité : les BEST_DAYS jours de départ les moins chers connus, chacun à chaque durée sur
+    sa paire d'aéroports la moins chère ; open-jaw autour d'eux ; puis le calendrier (chaque paire à chaque jour),
+    qui reprend d'un relevé à l'autre où le précédent s'est arrêté."""
     pairs = date_pairs(search, today)
     valid = set(pairs)
     origins, dests = search.origin_airports, search.dest_airports
-    seeds = sorted(
-        (q for q in ctx.previous + ctx.quotes_so_far
-         if (q.depart_date, q.return_date) in valid and q.origin in origins and q.return_to in origins
-         and q.dest in dests and q.return_from in dests),
-        key=lambda q: q.price,
-    )
-    probes = []
-    for q in seeds[:SEEDS]:
-        if q.origin == q.return_to and q.dest == q.return_from:
-            probes.append(("rt", q.origin, q.dest, q.depart_date, q.return_date))
-        else:
-            probes += [("ow", q.origin, q.dest, q.depart_date), ("ow", q.return_from, q.return_to, q.return_date)]
+    latest = {}  # dernier prix connu de chaque combinaison, par source (historique de la recherche et sources du jour)
+    for q in sorted(ctx.previous + ctx.quotes_so_far, key=lambda q: q.run_date):
+        if ((q.depart_date, q.return_date) in valid and q.origin in origins and q.return_to in origins
+                and q.dest in dests and q.return_from in dests):
+            latest[(q.source, q.combo)] = q
+    cheapest = {}  # jour de départ -> offre la moins chère
+    for q in latest.values():
+        if q.depart_date not in cheapest or q.price < cheapest[q.depart_date].price:
+            cheapest[q.depart_date] = q
+    best = sorted(cheapest.values(), key=lambda q: q.price)[:BEST_DAYS]
+    probes = [("rt", q.origin, q.dest, dep, ret) for q in best for dep, ret in pairs if dep == q.depart_date]
 
-    rng = random.Random(today.toordinal())  # change chaque jour : toutes les dates finissent couvertes
     done = {("rt", q.origin, q.dest, q.depart_date, q.return_date) for q in ctx.done_today if q.source == NAME}
-    explore = [p for p in (("rt", o, d, dep, ret) for o in origins for d in dests for dep, ret in pairs) if p not in done]
-    rng.shuffle(explore)
-    # Un passage par jour de départ avant d'en revoir un : tout le calendrier a un prix vérifié dès que le budget suffit.
-    rank, seen = {}, {}
-    for p in explore:
-        seen[p[3]] = seen.get(p[3], 0) + 1
-        rank[p] = seen[p[3]]
-    explore.sort(key=rank.get)
-    budget = ctx.google_budget - return_reserve(search, ctx, today)
-    half = max(0, budget - len(probes)) // 2
-    probes += explore[:half]
-
-    best_pairs = list(dict.fromkeys((q.depart_date, q.return_date) for q in seeds)) or rng.sample(pairs, min(1, len(pairs)))
+    best_pairs = list(dict.fromkeys((q.depart_date, q.return_date) for q in best))
     start = OPEN_JAW_DATE_PAIRS if ctx.done_today else 0  # 2e relevé du jour : les paires suivantes
-    cheap_origins = list(dict.fromkeys([q.origin for q in seeds] + origins))[:OPEN_JAW_ORIGINS]
+    cheap_origins = list(dict.fromkeys([q.origin for q in best] + origins))[:OPEN_JAW_ORIGINS]
     for dep, ret in best_pairs[start:start + OPEN_JAW_DATE_PAIRS]:
         for o in cheap_origins:  # aller et retour alternés : chaque paire de requêtes compose déjà des open-jaw
             for d in dests:
                 probes += [("ow", o, d, dep), ("ow", d, o, ret)]
-    return [p for p in dict.fromkeys(probes + explore[half:]) if p not in done][:budget]
+
+    budget = ctx.google_budget - return_reserve(search, ctx, today)
+    grid = calendar(search, pairs)
+    # Fenêtre tournante sans état : le relevé n° k (2 par jour) commence à k x sa part du budget.
+    # ponytail: suppose 2 relevés par jour et un budget stable ; un relevé manqué laisse sa fenêtre au tour suivant.
+    share = max(1, budget - BEST_DAYS * max(1, len(search.stay_days))
+                - OPEN_JAW_DATE_PAIRS * OPEN_JAW_ORIGINS * len(dests) * 2)
+    first = (today.toordinal() * 2 + bool(ctx.done_today)) * share % len(grid) if grid else 0
+    return [p for p in dict.fromkeys(probes + grid[first:] + grid[:first]) if p not in done][:budget]
 
 
 def _field(number: int, payload: bytes) -> bytes:
