@@ -33,7 +33,7 @@ def setup(tmp_path):
     cfg = tmp_path / "config.yaml"
     cfg.write_text(CONFIG, encoding="utf-8")
     sources = [source("Panne", error="HTTP 503"), source("Fake", [680, 900])]
-    kwargs = dict(sources=sources, data_dir=tmp_path / "data", out_file=tmp_path / "out" / "email.html")
+    kwargs = dict(sources=sources, data_file=tmp_path / "data" / "prices.csv", out_file=tmp_path / "out" / "email.html")
     return cfg, tmp_path, kwargs
 
 
@@ -63,7 +63,7 @@ def test_invalid_config_raises_value_error(tmp_path):
     cfg = tmp_path / "config.yaml"
     cfg.write_text(CONFIG.replace("Barcelone", "Madrid"), encoding="utf-8")
     with pytest.raises(ValueError, match="Madrid"):
-        run(cfg, dry_run=True, env={}, data_dir=tmp_path, out_file=tmp_path / "e.html")
+        run(cfg, dry_run=True, env={}, data_file=tmp_path / "p.csv", out_file=tmp_path / "e.html")
 
 
 def test_one_off_search_neither_reads_nor_writes_history(setup, monkeypatch):

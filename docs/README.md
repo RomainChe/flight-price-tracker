@@ -1,6 +1,6 @@
 # Flight Price Tracker
 
-Suivi quotidien et gratuit des prix de billets d'avion aller-retour (Barcelone et six villes françaises vers le Japon, mai 2027, dans `config.yaml`). Le projet envoie chaque matin un e-mail avec un conseil d'achat. Le guide utilisateur complet (secrets, configuration, limites) se trouve dans [`README.md`](../README.md).
+Suivi quotidien et gratuit des prix de billets d'avion aller-retour (Barcelone, Paris et Marseille vers Tokyo et Osaka, avril à juin 2027, dans `config.yaml`). Le projet envoie chaque matin un e-mail avec un conseil d'achat. Le guide utilisateur complet (secrets, configuration, limites) se trouve dans [`README.md`](../README.md).
 
 ## Stack
 
@@ -33,6 +33,7 @@ Ce projet n'a pas de `package.json` : on n'utilise ni `npm test` ni `npm run bui
 | `python -m tracker --no-email`          | relevé du soir : complète l'historique sans envoyer d'e-mail                               |
 | `python -m tracker`                     | relevé, ajout à l'historique et envoi de l'e-mail                                          |
 | `python -m tracker --config autre.yaml` | autre fichier de configuration                                                             |
+| `python -m tracker --data vols.csv`     | historique dans un autre fichier (relevé local, hors du dépôt)                             |
 | `python -m tracker.adhoc`               | recherche ponctuelle à partir des variables `SEARCH_*` (workflow « Recherche ponctuelle ») |
 | `python -m tracker.diagnose`            | réponse brute de l'API Travelpayouts (nécessite `TRAVELPAYOUTS_TOKEN`)                     |
 

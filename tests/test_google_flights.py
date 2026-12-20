@@ -125,6 +125,37 @@ def test_collect_stops_when_blocked_and_raises_if_nothing(search):
         g.collect(search, ctx, fetch=blocked, sleep=lambda _: None)
 
 
+def test_collect_raises_blocked_below_ten_percent_success_even_with_prices(make_search):
+    calls = []
+
+    def blocked_after_one(client, search, probe):  # cas GitHub Actions : presque tout échoue
+        calls.append(probe)
+        if len(calls) > 1:
+            raise ValueError("list index out of range")
+        return [{"price": 1600, "airlines": "AF", "stops": 0, "duration_min": 800}], None, "https://g"
+    s = make_search(depart_to="2027-05-03", destination_airports=["NRT", "KIX"])
+    with pytest.raises(g.SourceBlocked, match="1/"):
+        g.collect(s, Context("2027-01-10", google_budget=40, google_pause=(0, 0)), fetch=blocked_after_one, sleep=lambda _: None)
+
+    def one_failure_in_ten(client, search, probe):  # 90 % de réussite : relevé normal
+        calls.append(probe)
+        if len(calls) % 10 == 0:
+            raise ValueError("timeout")
+        return [{"price": 1600, "airlines": "AF", "stops": 0, "duration_min": 800}], None, "https://g"
+    calls.clear()
+    quotes, note = g.collect(s, Context("2027-01-10", google_budget=40, google_pause=(0, 0)), fetch=one_failure_in_ten, sleep=lambda _: None)
+    assert quotes and "timeout" in note
+
+
+def test_fetch_asks_google_for_the_checked_bag(make_search, monkeypatch):
+    seen = {}
+    real = g.create_query
+    monkeypatch.setattr(g, "create_query", lambda **kw: seen.update(kw) or real(**kw))
+    client = SimpleNamespace(get=lambda url, params, cookies: SimpleNamespace(text=page([(900, ["E"], 0, 800)])))
+    g.fetch(client, make_search(checked_bag=True), ("rt", "BCN", "NRT", "2027-05-05", "2027-05-22"))
+    assert seen["checked_bags"] == 1
+
+
 def test_collect_keeps_only_layovers_within_hours_in_same_airport(make_search):
     s = make_search(depart_to="2027-05-01", destination_airports=["NRT"], layover_hours=[3, 6], no_airport_change=True)
     flights = [

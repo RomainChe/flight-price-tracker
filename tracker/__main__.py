@@ -1,4 +1,4 @@
-"""Point d'entrée : python -m tracker [--dry-run] [--no-email] [--config config.yaml]"""
+"""Point d'entrée : python -m tracker [--dry-run] [--no-email] [--config config.yaml] [--data prices.csv]"""
 import argparse
 import logging
 import os
@@ -8,36 +8,43 @@ from pathlib import Path
 
 from . import analysis, expert, report, storage
 from .config import load_config
-from .models import INDICATIVE, Context, keep_cheapest
-from .sources import SOURCES
+from .models import INDICATIVE, Context, SourceBlocked, keep_cheapest
+from .sources import SOURCES, google_flights
 
 ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("tracker")
 
 
-class AllSourcesDown(RuntimeError):
-    """Aucune source n'a répondu : le run GitHub Actions doit échouer (l'onglet Logs de Jarvis ne lit que son issue)."""
+class RunFailed(RuntimeError):
+    """Le run doit échouer (code 1) : l'onglet Logs de Jarvis ne lit que son issue."""
+
+
+class AllSourcesDown(RunFailed):
+    """Aucune source n'a répondu."""
 
 
 def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, sources=SOURCES,
-        data_dir: Path = ROOT / "data", out_file: Path = ROOT / "out" / "email.html",
+        data_file: Path = ROOT / "data" / "prices.csv", out_file: Path = ROOT / "out" / "email.html",
         keep_history: bool = True, send: bool = True):
     """keep_history=False : recherche ponctuelle, l'historique n'est ni lu ni modifié.
     send=False : relevé du soir, historique complété sans e-mail."""
     cfg = load_config(config_path)
     store = keep_history and not dry_run
     run_date = (today or date.today()).isoformat()
-    quotes_path = data_dir / "prices.csv"
+    quotes_path = data_file
     history = storage.load_quotes(quotes_path) if keep_history else []
     token = env.get("TRAVELPAYOUTS_TOKEN", "")
     searches = cfg.active
     remaining = cfg.google_max_requests  # ponytail: le reste ne passe qu'aux recherches suivantes (mettre la plus petite en premier)
     several = len(searches) > 1
+    if not cfg.google_max_requests:  # Google coupé (GitHub Actions : ses IP sont bloquées)
+        sources = [s for s in sources if s.NAME != google_flights.NAME]
 
     sections, statuses, subject = [], [], cfg.email_subject
     top = None  # (meilleure offre, conseil, recherche) toutes recherches confondues : objet de l'e-mail
     alert = False
     sources_ok = []  # une entrée par source et par recherche : toutes fausses = run en échec
+    blocked = []  # sources qui répondent trop peu (Google bloqué) : run en échec
     for i, search in enumerate(searches):
         budget = max(1, remaining // (len(searches) - i))
         mine = [q for q in history if q.search == search.name and q.run_date < run_date]
@@ -58,6 +65,8 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
                 quotes = []
                 statuses.append((label, False, str(e)))
                 sources_ok.append(False)
+                if isinstance(e, SourceBlocked):
+                    blocked.append(label)
             ctx.quotes_so_far += quotes
         remaining -= ctx.google_used
         stored = keep_cheapest(ctx.quotes_so_far)
@@ -87,6 +96,8 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
     deliver(html, subject, out_file, dry_run, send, env)  # e-mail d'abord : il montre l'état des sources
     if sources_ok and not any(sources_ok):
         raise AllSourcesDown("toutes les sources de prix sont en échec")
+    if blocked:
+        raise RunFailed(f"trop peu de requêtes réussies : {', '.join(blocked)}")
     return html
 
 
@@ -109,14 +120,16 @@ def deliver(html, subject, out_file, dry_run, send, env):
 def main():
     parser = argparse.ArgumentParser(description="Suivi quotidien des prix de billets d'avion.")
     parser.add_argument("--config", default=ROOT / "config.yaml", type=Path)
+    parser.add_argument("--data", default=ROOT / "data" / "prices.csv", type=Path,
+                        help="historique CSV (relevé local : un fichier hors du dépôt)")
     parser.add_argument("--dry-run", action="store_true", help="génère out/email.html sans l'envoyer ni toucher à l'historique")
     parser.add_argument("--no-email", action="store_true", help="complète l'historique sans envoyer l'e-mail (relevé du soir)")
     args = parser.parse_args()
     # Journal sur stderr (log du run GitHub Actions), au format du contrat de l'onglet Logs de Jarvis.
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
-        run(args.config, args.dry_run, send=not args.no_email)
-    except AllSourcesDown as e:
+        run(args.config, args.dry_run, send=not args.no_email, data_file=args.data)
+    except RunFailed as e:
         log.error("%s : run en échec", e)
         sys.exit(1)
     except ValueError as e:  # erreur de configuration : message clair, sans trace
