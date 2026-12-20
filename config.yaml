@@ -5,7 +5,9 @@ email:
   subject: "Vols Japon"
 
 google:
-  max_requests: 250        # requêtes Google Flights par relevé (2 relevés par jour), partagées : ce qu'une recherche n'utilise pas passe à la suivante
+  # 0 = Google coupé : il bloque les IP de GitHub Actions depuis le 16/12/2026. Le relevé Google se fait en local
+  # (mini-PC de JARVIS) avec sa propre config et --data hors du dépôt ; ici restent Travelpayouts et l'e-mail.
+  max_requests: 0          # requêtes Google Flights par relevé, partagées : ce qu'une recherche n'utilise pas passe à la suivante
   pause_seconds: [2, 5]    # pause aléatoire entre deux requêtes
 
 # Valeurs communes à toutes les recherches (chaque recherche peut les surcharger).
@@ -15,18 +17,18 @@ defaults:
   currency: EUR
   # Départs : Barcelone ou aéroports en France, par nom de ville ou code IATA (Paris = CDG + ORY).
   # Le retour peut se faire vers n'importe laquelle de ces villes.
-  origins: [Barcelone, Paris, Marseille, Lyon, Nice, Toulouse]
+  origins: [Barcelone, Paris, Marseille]
   # Ville (Tokyo), pays (Japon) ou code IATA. Pour un pays, tous ses aéroports internationaux
   # sont essayés à l'aller comme au retour (open-jaw compris).
   destination: Japon
-  # destination_airports: [NRT, HND, KIX]   # pour forcer une liste d'aéroports
+  destination_airports: [NRT, HND, KIX]     # Tokyo et Osaka seulement
   # Règles d'escales : quand elles sont actives, seul Google Flights donne le meilleur prix (le cache
   # Travelpayouts ne détaille ni les escales ni l'attente : ses prix restent « indicatifs »).
   max_stops: 2
   layover_hours: [3, 6]                     # chaque escale, à l'aller comme au retour, entre 3 h et 6 h
   no_airport_change: true                   # arrivée et départ de l'escale dans le même aéroport
   # max_duration_hours: 30                  # durée max de l'aller
-  checked_bag: false                        # true : Google inclut l'estimation du bagage en soute
+  checked_bag: true                         # une valise en soute par personne, aller et retour (Google l'inclut dans le prix)
   excluded_airlines: []                     # nom (Google) et/ou code IATA (Travelpayouts), ex. [Aeroflot, SU]
   alert_below: 700                          # alerte si le meilleur prix par personne passe sous ce seuil
 
@@ -39,12 +41,12 @@ searches:
     return_date: 2027-05-22                   # date de retour fixe (sinon stay_days: [10, 14, 21])
     paused: true                              # remplacée par le voyage du samedi au samedi (recherche 2)
 
-  # 2. Le voyage voulu : départ un samedi entre le 5 avril et le 5 juin, retour le samedi 14 jours après, à deux.
+  # 2. Le voyage voulu : départ du lundi au samedi entre le 5 avril et le 5 juin, séjour de 13 à 15 jours, à deux.
   - name: Japon flexible avril-juin 2027
     depart_from: 2027-04-05
     depart_to: 2027-06-05
-    stay_days: [14]
-    no_return_weekdays: [lundi, mardi, mercredi, jeudi, vendredi, dimanche]   # retour le samedi seulement, donc départ le samedi
+    stay_days: [13, 14, 15]
+    depart_weekdays: [lundi, mardi, mercredi, jeudi, vendredi, samedi]   # jamais de départ le dimanche
     passengers: 2
     layover_hours: [2, 6]                    # chaque escale entre 2 h et 6 h
     alert_below: 650

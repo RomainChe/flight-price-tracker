@@ -33,11 +33,12 @@
 - [x] 4. `daily.yml` : `persist-credentials: false` au checkout, jeton d'écriture seulement à l'étape de commit (aussi `persist-credentials: false` dans `search.yml`)
 - [ ] 6. Après merge : run manuel de `daily.yml` en dry-run (aucun e-mail), sans annotation « Node.js 20 is deprecated » et commit de l'historique sauté
 - [x] 7. Voyage à deux du samedi au samedi : `passengers: 2`, recherche flexible à 14 jours avec retour le samedi, recherche du 5–22 mai en pause (2026-12-13)
+- [x] 8. Relevé local (plan 21 T2 de JARVIS, 2026-12-20) : `--data`, `depart_weekdays`, séjours de 13 à 15 jours, bagage en soute, moins de 10 % de requêtes Google réussies = ERROR et code 1, Google coupé dans `config.yaml`
 - [ ] 5. Recalibrer le barème de `expert.py` quand l'historique couvrira une saison (printemps 2027)
 
 ## 4. Progression
 
-10 / 12 cases cochées : **83 %**.
+11 / 13 cases cochées : **85 %**.
 
 ## 5. Prochaines actions
 
@@ -46,6 +47,8 @@
 3. Après le voyage (fin mai 2027) : mettre les recherches en `paused: true` ou décider de la suite.
 
 ## Décisions
+
+- 2026-12-20 : Google Flights coupé sur GitHub Actions (`max_requests: 0`), ses IP y sont bloquées depuis le 16/12 ; relevé Google en local par le mini-PC (`--data` hors du dépôt). Seuil de blocage : 10 % des requêtes prévues, car l'arrêt après 5 échecs de suite coupe le relevé tôt.
 
 - CSV plutôt que SQLite (diff git minimal) ; Google Flights seul juge des escales ; historique de l'an dernier retiré (Travelpayouts ne le renvoyait jamais) ; relevés lancés par le mini-PC car les crons GitHub partent avec 1 à 6 h de retard.
 - 2026-12-12 : actions en Node 24 (`checkout@v5`, `setup-python@v6`, `upload-artifact@v7`, dernière majeure, même usage) ; `primp`, `selectolax`, `protobuf` épinglés aux versions du `.venv` ; checkout sans jeton persistant, jeton passé seulement à l'étape de commit (le job garde `contents: write`, GitHub ne règle pas les permissions par étape).

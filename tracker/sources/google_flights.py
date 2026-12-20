@@ -18,7 +18,7 @@ from selectolax.lexbor import LexborHTMLParser
 
 from ..airports import ALLOWED_ORIGIN_AIRPORTS, city_name, country_name
 from ..config import passes_filters
-from ..models import INDICATIVE, Leg, Quote, combine_one_ways, date_pairs, dump_segments
+from ..models import INDICATIVE, Leg, Quote, SourceBlocked, combine_one_ways, date_pairs, dump_segments
 
 log = logging.getLogger("tracker")  # journal du run (stderr), configuré par __main__
 
@@ -27,6 +27,7 @@ URL = "https://www.google.com/travel/flights"
 # Refus des cookies : sans lui, une IP européenne reçoit la page de consentement.
 COOKIES = {"SOCS": "CAESHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmZyIAEaBgiAo_CmBg"}
 MAX_CONSECUTIVE_ERRORS = 5
+MIN_SUCCESS_RATE = 0.10  # en dessous : Google bloque (IP de GitHub Actions), le relevé ne vaut rien
 SEEDS = 20  # combinaisons les moins chères de la veille re-vérifiées en priorité
 OPEN_JAW_DATE_PAIRS = 3  # paires de dates testées en open-jaw (le relevé du soir prend les 3 suivantes)
 OPEN_JAW_ORIGINS = 2  # villes de départ les moins chères : 2 x départs x aéroports requêtes par paire
@@ -332,6 +333,8 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
         note += f", arrêt après {consecutive} échecs consécutifs"
     if errors:
         note += f" (dernière erreur : {last_error[:120]})"
+    if probes and done - errors < MIN_SUCCESS_RATE * len(probes):  # requêtes prévues : l'arrêt après 5 échecs compte
+        raise SourceBlocked(note)
     if not quotes and errors:
         raise RuntimeError(note)
     return quotes, note

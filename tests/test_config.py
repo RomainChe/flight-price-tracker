@@ -30,16 +30,27 @@ def test_unknown_destination_explains_how_to_fix():
 
 def test_example_config_is_valid():
     s = load_config("config.yaml").searches[0]
-    assert s.origin_airports == ["BCN", "CDG", "ORY", "MRS", "LYS", "NCE", "TLS"]
+    assert s.origin_airports == ["BCN", "CDG", "ORY", "MRS"] and s.dest_airports == ["NRT", "HND", "KIX"]
+    assert s.checked_bag  # une valise en soute par personne
     assert s.origin_city["ORY"] == "Paris"
     assert (s.depart_from.isoformat(), s.depart_to.isoformat(), s.return_date.isoformat()) == ("2027-05-05", "2027-05-05", "2027-05-22")
     assert s.max_stops == 2 and s.layover_hours == (3, 6) and s.no_airport_change
 
 
+def test_google_is_cut_in_public_config():
+    assert load_config("config.yaml").google_max_requests == 0  # IP de GitHub Actions bloquées : relevé Google en local
+
+
+@pytest.mark.parametrize("value", [["funday"], "dimanchee"])
+def test_invalid_depart_weekdays_are_rejected(make_search, value):
+    with pytest.raises(ValueError, match="depart_weekdays"):
+        make_search(depart_weekdays=value)
+
+
 def test_example_config_has_a_flexible_search_around_the_wanted_date():
     wanted, flex = load_config("config.yaml").searches
-    assert flex.return_date is None and flex.stay_days == [14] and flex.passengers == 2
-    assert set(flex.no_return_weekdays) == {0, 1, 2, 3, 4, 6}  # retour le samedi seulement : voyage du samedi au samedi
+    assert flex.return_date is None and flex.stay_days == [13, 14, 15] and flex.passengers == 2
+    assert flex.depart_weekdays == (0, 1, 2, 3, 4, 5) and not flex.no_return_weekdays  # départ du lundi au samedi
     assert wanted.paused and not flex.paused
     assert flex.depart_from < wanted.depart_from < flex.depart_to  # fourchette d'environ 2 mois autour de la date voulue
     assert (flex.depart_to - flex.depart_from).days <= 62

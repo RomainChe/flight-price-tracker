@@ -6,7 +6,7 @@ Suivi quotidien et gratuit des prix de vols aller-retour (voyage au Japon en mai
 
 - Python 3.12, bibliothèque standard autant que possible (`csv`, `smtplib`, `urllib`, `statistics`).
 - `fast-flights` 3.1.0 (+ `typing_extensions`, non déclaré par lui), `primp`, `selectolax`, `protobuf` (importés directement), `PyYAML`, `pytest`, tous épinglés. Environnement `.venv`, pip.
-- Sources : Google Flights (via fast-flights) et l'API Data Travelpayouts. Historique en CSV commité.
+- Sources : Google Flights (via fast-flights) et l'API Data Travelpayouts. Historique en CSV commité. Google est coupé dans `config.yaml` (`max_requests: 0`) : GitHub Actions est bloqué, il se relève en local.
 
 ## Commandes
 
@@ -16,6 +16,7 @@ Suivi quotidien et gratuit des prix de vols aller-retour (voyage au Japon en mai
 | `python -m tracker --dry-run` | Relevé réel, e-mail écrit dans `out/email.html`, sans envoi ni écriture de l'historique |
 | `python -m tracker --no-email` | Relevé du soir : complète l'historique (combinaisons pas encore vues dans la journée), sans e-mail |
 | `python -m tracker` | Relevé, ajout à l'historique et envoi de l'e-mail |
+| `python -m tracker --data <csv> --config <yaml>` | Relevé local (mini-PC) : historique hors du dépôt ; moins de 10 % de requêtes Google réussies = ERROR et sortie 1 |
 | `python -m tracker.adhoc` | Recherche ponctuelle à partir des variables `SEARCH_*` |
 | `python -m tracker.diagnose` | Réponse brute de Travelpayouts (nécessite `TRAVELPAYOUTS_TOKEN`) |
 

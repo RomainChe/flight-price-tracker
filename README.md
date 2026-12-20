@@ -4,13 +4,13 @@ Suivi quotidien des prix de billets d'avion aller-retour, avec conseil d'achat, 
 
 Chaque matin, GitHub Actions :
 
-1. relève les prix sur Google Flights et Aviasales / Travelpayouts ;
+1. relève les prix sur Aviasales / Travelpayouts (Google Flights bloque les IP de GitHub Actions depuis le 16/12/2026 : il est coupé dans `config.yaml` et relevé en local, voir « Relevé local ») ;
 2. les ajoute à l'historique `data/prices.csv`, commité dans le dépôt ;
 3. calcule la tendance (veille, 7 jours, 30 jours, moyenne mobile, plus bas historique, percentile) ;
 4. donne une recommandation **ACHETER / ATTENDRE / SURVEILLER**, avec un niveau de confiance et une fenêtre d'achat estimée ;
 5. t'envoie un récapitulatif HTML par e-mail.
 
-Suivi configuré : voyage au Japon à deux, 14 jours du samedi au samedi, départ entre le 5 avril et le 5 juin 2027 (la recherche à dates fixes du 5 au 22 mai est en pause), au départ de Barcelone, Paris, Marseille, Lyon, Nice ou Toulouse. Le projet compare tous les aéroports internationaux japonais, avec 2 escales au maximum, chacune de 3 à 6 h et sans changer d'aéroport.
+Suivi configuré : voyage au Japon à deux, séjour de 13 à 15 jours, départ du lundi au samedi entre le 5 avril et le 5 juin 2027 (la recherche à dates fixes du 5 au 22 mai est en pause), au départ de Barcelone, Paris ou Marseille, vers Tokyo (NRT, HND) ou Osaka (KIX), une valise en soute par personne. 2 escales au maximum, chacune de 2 à 6 h et sans changer d'aéroport.
 
 Un second workflow, **Recherche ponctuelle**, lance une recherche unique sur n'importe quelle destination, avec des critères saisis dans un formulaire.
 
@@ -40,6 +40,8 @@ pip install -r requirements.txt
 python -m pytest -q            # tests sur données simulées
 python -m tracker --dry-run    # génère out/email.html sans l'envoyer
 ```
+
+**Relevé local** (mini-PC de JARVIS) : `python -m tracker --config ma-config.yaml --data ~/.jarvis/vols.csv --no-email` écrit l'historique dans un fichier hors du dépôt, avec une config où `max_requests` est au-dessus de 0. Si moins de 10 % des requêtes Google prévues réussissent (blocage), le journal porte une ligne ERROR et le programme sort en code 1.
 
 Le **dry-run** interroge les vraies sources mais n'envoie rien et ne touche pas à l'historique. Ouvre `out/email.html` dans un navigateur pour voir le résultat. Sans token Travelpayouts, cette source apparaît en échec et Google Flights fonctionne seul.
 
@@ -77,9 +79,10 @@ Tout se règle dans [`config.yaml`](config.yaml), sans toucher au code.
 
 - `origins` : villes ou codes IATA. Seuls Barcelone et les aéroports en France sont acceptés ; `Paris` donne CDG et ORY. Toute autre ville est refusée avec un message clair.
 - `destination` : une ville (`Tokyo`), un pays (`Japon`) ou un code IATA. Pour un pays, tous ses aéroports internationaux sont essayés, y compris en open-jaw (par exemple arrivée à Tokyo, retour depuis Osaka). Le retour peut se faire vers n'importe quelle ville de départ. Pour un pays absent de la table, ajoute `destination_airports: [CODE, ...]`.
-- `depart_from` / `depart_to`, plus `stay_days` (par exemple `[10, 14, 21]`) ou une `return_date` fixe.
+- `depart_from` / `depart_to`, plus `stay_days` (par exemple `[13, 14, 15]`) ou une `return_date` fixe. `depart_weekdays` (par exemple `[lundi, samedi]`) limite les jours de départ ; `no_return_weekdays` écarte des jours de retour.
 - `passengers`, `cabin`, `currency`, `max_stops`, `max_duration_hours`, `checked_bag`, `excluded_airlines`, `alert_below`.
 - `layover_hours: [3, 6]` : durée de chaque escale, en heures. `no_airport_change: true` : arrivée et départ de l'escale dans le même aéroport. Ces deux critères sont envoyés à Google, puis revérifiés sur l'aller et sur le retour détaillé. Les prix Travelpayouts sont alors marqués « indicatif » (comme avec `max_duration_hours`) : stockés pour le calendrier de JARVIS, jamais retenus comme meilleur prix, car son cache ne détaille pas les escales et sa durée exclut l'attente.
+- `google: {max_requests: 0}` coupe Google Flights (cas de `config.yaml` sur GitHub Actions).
 - `paused: true` : la recherche reste dans `config.yaml` mais n'est plus relevée. 3 recherches actives au plus (le budget Google est partagé entre elles).
 - Pour suivre plusieurs recherches en parallèle, ajoute des entrées sous `searches`. Le budget Google se partage entre elles.
 

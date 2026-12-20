@@ -5,6 +5,14 @@ import pytest
 from tracker.models import Leg, combine_one_ways, date_pairs, matches_stay
 
 
+def test_depart_weekdays_filter_pairs_and_stays(make_search):
+    s = make_search(depart_from="2027-05-01", depart_to="2027-05-03", stay_days=[13, 15], depart_weekdays=["lundi", "samedi"])
+    # 1er mai 2027 = samedi, 2 = dimanche (refusé), 3 = lundi
+    assert date_pairs(s) == [("2027-05-01", "2027-05-14"), ("2027-05-01", "2027-05-16"),
+                             ("2027-05-03", "2027-05-16"), ("2027-05-03", "2027-05-18")]
+    assert matches_stay(s, "2027-05-03", "2027-05-16") and not matches_stay(s, "2027-05-02", "2027-05-15")
+
+
 def test_date_pairs_with_durations_and_fixed_return(make_search):
     pairs = date_pairs(make_search(stay_days=[10, 14]))
     assert pairs[:2] == [("2027-05-01", "2027-05-11"), ("2027-05-01", "2027-05-15")]

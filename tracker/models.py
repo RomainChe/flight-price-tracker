@@ -66,6 +66,10 @@ class Leg:
     segments: list | None = None
 
 
+class SourceBlocked(RuntimeError):
+    """La source répond trop peu (blocage) : le run doit échouer même si les autres sources marchent."""
+
+
 INDICATIVE = "indicatif"  # prix du cache dont les escales ne sont pas vérifiables : calendrier seulement
 
 
@@ -81,6 +85,9 @@ def date_pairs(search, today: date | None = None) -> list[tuple[str, str]]:
     pairs = []
     day = max(search.depart_from, today + timedelta(days=1)) if today else search.depart_from
     while day <= search.depart_to:
+        if day.weekday() not in search.depart_weekdays:
+            day += timedelta(days=1)
+            continue
         if search.return_date:
             if search.return_date > day:
                 pairs.append((day.isoformat(), search.return_date.isoformat()))
@@ -96,7 +103,7 @@ def matches_stay(search, dep: str, ret: str, tolerance: int = 0) -> bool:
     if not dep or not ret:
         return False
     d, r = date.fromisoformat(dep), date.fromisoformat(ret)
-    if not search.depart_from <= d <= search.depart_to or r <= d:
+    if not search.depart_from <= d <= search.depart_to or r <= d or d.weekday() not in search.depart_weekdays:
         return False
     if search.return_date:
         return abs((r - search.return_date).days) <= tolerance
