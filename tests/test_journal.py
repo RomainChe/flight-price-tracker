@@ -6,8 +6,10 @@ from types import SimpleNamespace
 import pytest
 
 from tracker import __main__ as cli
-from tracker.__main__ import AllSourcesDown, RunFailed, run
-from tracker.models import SourceBlocked
+from tracker.__main__ import AllSourcesDown, Incomplete, run
+from tracker.models import Bilan
+from tracker.storage import load_quotes
+from conftest import quote
 from test_main import CONFIG, source
 
 
@@ -40,16 +42,48 @@ def test_main_sort_en_code_1(monkeypatch):
     with pytest.raises(SystemExit) as e:
         cli.main()
     assert e.value.code == 1
+    monkeypatch.setattr(cli, "run", lambda *a, **k: (_ for _ in ()).throw(Incomplete("relevé incomplet")))
+    with pytest.raises(SystemExit) as e:
+        cli.main()
+    assert e.value.code == 3  # Jarvis relance une fois sur ce code
 
 
-def test_google_bloque_fait_echouer_le_run_meme_si_une_autre_source_repond(tmp_path, caplog):
+def google(bilan, prices=(), error=None):
+    def collect(search, ctx):
+        ctx.bilan = bilan
+        if error:
+            raise RuntimeError(error)
+        return [quote(p, ctx.run_date, source="Google Flights") for p in prices], str(bilan)
+    return SimpleNamespace(NAME="Google Flights", collect=collect)
+
+
+def test_releve_incomplet_garde_le_meilleur_prix_et_la_courbe(tmp_path, caplog):
     cfg = tmp_path / "config.yaml"
     cfg.write_text(CONFIG, encoding="utf-8")
-    google = SimpleNamespace(NAME="Google Flights", collect=lambda s, ctx: (_ for _ in ()).throw(SourceBlocked("1/241 requêtes réussies")))
-    with caplog.at_level(logging.ERROR, "tracker"), pytest.raises(RunFailed, match="Google Flights"):
-        run(cfg, dry_run=True, env={}, today=date(2027, 1, 10), sources=[google, source("Fake", [680, 900])],
-            data_file=tmp_path / "p.csv", out_file=tmp_path / "e.html")
-    assert ("ERROR", "Google Flights en échec : 1/241 requêtes réussies") in [(r.levelname, r.getMessage()) for r in caplog.records]
+    kw = dict(dry_run=False, env={}, send=False, data_file=tmp_path / "vols.csv", out_file=tmp_path / "e.html")
+    run(cfg, today=date(2027, 1, 9), sources=[google(Bilan(250, 250, 20), [758])], **kw)
+    coupe = google(Bilan(250, 120, 0, arret=True), [500])
+    with caplog.at_level(logging.INFO, "tracker"), pytest.raises(Incomplete, match="Google Flights"):
+        run(cfg, today=date(2027, 1, 10), sources=[coupe], **kw)
+    assert "bilan Google Flights : 120/250 requêtes réussies, 0 retour(s) vérifié(s), arrêt après 5 échecs consécutifs" in caplog.messages
+    assert "❌ Google Flights : relevé incomplet" in (tmp_path / "e.html").read_text(encoding="utf-8")
+    # stocké en indicatif : calendrier seulement, ni meilleur prix ni courbe (Jarvis et trip-planner compris)
+    assert [(q.price, q.kind) for q in load_quotes(tmp_path / "vols.csv")] == [(758, "aller-retour"), (500, "indicatif")]
+    html = run(cfg, today=date(2027, 1, 11), sources=[google(Bilan(250, 250, 20), [700])], **kw)
+    assert "Plus bas historique : 700 € (précédent : 758 €)" in html
+    with pytest.raises(Incomplete):  # relevé du soir coupé : le prix vérifié du matin reste le meilleur du jour
+        run(cfg, today=date(2027, 1, 11), sources=[coupe], **kw)
+    assert "Meilleur prix du jour : 700 €" in (tmp_path / "e.html").read_text(encoding="utf-8")
+
+
+def test_google_bloque_des_le_debut_est_incomplet_meme_si_une_autre_source_repond(tmp_path):
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(CONFIG, encoding="utf-8")
+    kw = dict(dry_run=True, env={}, today=date(2027, 1, 10), data_file=tmp_path / "p.csv", out_file=tmp_path / "e.html")
+    bloque = google(Bilan(250, 0, 0, arret=True), error="0/250 requêtes réussies")
+    for autres in ([source("Fake", [680, 900])], []):
+        with pytest.raises(Incomplete, match="Google Flights"):
+            run(cfg, sources=[bloque, *autres], **kw)
 
 
 def test_google_coupe_quand_max_requests_vaut_0(tmp_path):

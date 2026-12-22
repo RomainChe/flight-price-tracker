@@ -41,7 +41,7 @@ python -m pytest -q            # tests sur données simulées
 python -m tracker --dry-run    # génère out/email.html sans l'envoyer
 ```
 
-**Relevé local** (mini-PC de JARVIS) : `python -m tracker --config ma-config.yaml --data ~/.jarvis/vols.csv --no-email` écrit l'historique dans un fichier hors du dépôt, avec une config où `max_requests` est au-dessus de 0. Si moins de 10 % des requêtes Google prévues réussissent (blocage), le journal porte une ligne ERROR et le programme sort en code 1.
+**Relevé local** (mini-PC de JARVIS) : `python -m tracker --config ma-config.yaml --data ~/.jarvis/vols.csv --no-email` écrit l'historique dans un fichier hors du dépôt, avec une config où `max_requests` est au-dessus de 0. Chaque relevé Google écrit une ligne « bilan » dans le journal (requêtes réussies et prévues, retours vérifiés, arrêt anticipé). S'il est incomplet (arrêt après 5 échecs de suite, moins de 80 % de réussite ou aucun retour vérifié), ses prix sont gardés comme indicatifs (calendrier seulement), le journal porte une ligne ERROR et le programme sort en code 3.
 
 Le **dry-run** interroge les vraies sources mais n'envoie rien et ne touche pas à l'historique. Ouvre `out/email.html` dans un navigateur pour voir le résultat. Sans token Travelpayouts, cette source apparaît en échec et Google Flights fonctionne seul.
 

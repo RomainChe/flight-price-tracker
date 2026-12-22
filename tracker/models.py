@@ -3,6 +3,9 @@ import json
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+MAX_CONSECUTIVE_ERRORS = 5  # échecs Google de suite : le relevé s'arrête
+MIN_SUCCESS_RATE = 0.80  # en dessous, le relevé Google est incomplet
+
 
 @dataclass
 class Quote:
@@ -48,6 +51,24 @@ class Context:
     google_used: int = 0  # requêtes Google faites : le reste du budget passe aux recherches suivantes
     google_pause: tuple[float, float] = (2.0, 5.0)
     token: str = ""
+    bilan: "Bilan | None" = None  # posé par Google Flights à chaque relevé
+
+
+@dataclass
+class Bilan:
+    """Bilan d'un relevé Google. Incomplet : ses prix ne valent ni meilleur prix ni point de la courbe."""
+    prevues: int  # requêtes prévues, pages « retour » comprises
+    reussies: int = 0
+    retours: int = 0  # allers-retours dont le retour a été lu
+    arret: bool = False  # arrêt après MAX_CONSECUTIVE_ERRORS échecs
+
+    @property
+    def complet(self) -> bool:
+        return not self.prevues or (not self.arret and self.retours > 0 and self.reussies >= MIN_SUCCESS_RATE * self.prevues)
+
+    def __str__(self) -> str:
+        cut = f", arrêt après {MAX_CONSECUTIVE_ERRORS} échecs consécutifs" if self.arret else ""
+        return f"{self.reussies}/{self.prevues} requêtes réussies, {self.retours} retour(s) vérifié(s){cut}"
 
 
 @dataclass
@@ -66,11 +87,7 @@ class Leg:
     segments: list | None = None
 
 
-class SourceBlocked(RuntimeError):
-    """La source répond trop peu (blocage) : le run doit échouer même si les autres sources marchent."""
-
-
-INDICATIVE = "indicatif"  # prix du cache dont les escales ne sont pas vérifiables : calendrier seulement
+INDICATIVE = "indicatif"  # escales ou retour non vérifiés, ou relevé incomplet : calendrier seulement
 
 
 def dump_segments(aller: list | None, retour: list | None = None) -> str:

@@ -16,7 +16,7 @@ Suivi quotidien et gratuit des prix de vols aller-retour (voyage au Japon en mai
 | `python -m tracker --dry-run` | Relevé réel, e-mail écrit dans `out/email.html`, sans envoi ni écriture de l'historique |
 | `python -m tracker --no-email` | Relevé du soir : complète l'historique (combinaisons pas encore vues dans la journée), sans e-mail |
 | `python -m tracker` | Relevé, ajout à l'historique et envoi de l'e-mail |
-| `python -m tracker --data <csv> --config <yaml>` | Relevé local (mini-PC) : historique hors du dépôt ; moins de 10 % de requêtes Google réussies = ERROR et sortie 1 |
+| `python -m tracker --data <csv> --config <yaml>` | Relevé local (mini-PC) : historique hors du dépôt ; relevé Google incomplet (arrêt après 5 échecs, moins de 80 % de réussite ou aucun retour vérifié) = prix indicatifs, ERROR et sortie 3 (Jarvis relance une fois) |
 | `python -m tracker.adhoc` | Recherche ponctuelle à partir des variables `SEARCH_*` |
 | `python -m tracker.diagnose` | Réponse brute de Travelpayouts (nécessite `TRAVELPAYOUTS_TOKEN`) |
 
