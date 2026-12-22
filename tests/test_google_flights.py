@@ -7,7 +7,7 @@ import pytest
 from conftest import quote
 from fast_flights.pb.flights_pb2 import Info
 
-from tracker.models import Context
+from tracker.models import Bilan, Context
 from tracker.sources import google_flights as g
 
 TODAY = date(2027, 1, 10)
@@ -136,26 +136,47 @@ def test_collect_stops_when_blocked_and_raises_if_nothing(search):
         g.collect(search, ctx, fetch=blocked, sleep=lambda _: None)
 
 
-def test_collect_raises_blocked_below_ten_percent_success_even_with_prices(make_search):
-    calls = []
+def test_run_cut_after_five_failures_is_incomplete(make_search):
+    s = make_search(depart_to="2027-05-31", stay_days=[13, 14, 15])
+    aller, retour = g.segments(ALLER, {}), g.segments(RETOUR, {})
 
-    def blocked_after_one(client, search, probe):  # cas GitHub Actions : presque tout échoue
-        calls.append(probe)
-        if len(calls) > 1:
-            raise ValueError("list index out of range")
-        return [{"price": 1600, "airlines": "AF", "stops": 0, "duration_min": 800}], None, "https://g"
-    s = make_search(depart_to="2027-05-03", destination_airports=["NRT", "KIX"])
-    with pytest.raises(g.SourceBlocked, match="1/"):
-        g.collect(s, Context("2027-01-10", google_budget=40, google_pause=(0, 0)), fetch=blocked_after_one, sleep=lambda _: None)
+    def collect(fails):
+        calls = []
 
-    def one_failure_in_ten(client, search, probe):  # 90 % de réussite : relevé normal
-        calls.append(probe)
-        if len(calls) % 10 == 0:
-            raise ValueError("timeout")
-        return [{"price": 1600, "airlines": "AF", "stops": 0, "duration_min": 800}], None, "https://g"
-    calls.clear()
-    quotes, note = g.collect(s, Context("2027-01-10", google_budget=40, google_pause=(0, 0)), fetch=one_failure_in_ten, sleep=lambda _: None)
-    assert quotes and "timeout" in note
+        def fake_fetch(client, search, probe):
+            calls.append(probe)
+            if fails(len(calls)):
+                raise ValueError("list index out of range")
+            return [{"price": 900, "airlines": "QR", "stops": 1, "duration_min": 900,
+                     "segments": retour if probe[0] == "ret" else aller}], None, "https://g"
+        ctx = Context("2027-01-10", google_budget=200, google_pause=(0, 0))
+        quotes, note = g.collect(s, ctx, fetch=fake_fetch, sleep=lambda _: None)
+        return ctx.bilan, quotes, note, calls
+
+    bilan, quotes, note, calls = collect(lambda n: n > 170)  # 21/12 : coupé tard, plus de 80 % des requêtes avaient réussi
+    assert bilan == Bilan(prevues=180, reussies=170, retours=0, arret=True) and not bilan.complet
+    assert quotes and len(calls) == 175 and "arrêt après 5 échecs consécutifs" in note
+
+    bilan, _, note, _ = collect(lambda n: n % 10 == 0)  # 90 % de réussite, retours lus : relevé normal
+    assert bilan.complet and bilan.retours and note.startswith(f"{bilan.reussies}/{bilan.prevues} requêtes") and "list index" in note
+
+
+@pytest.mark.parametrize("bilan, complet", [
+    (Bilan(250, 250, 20), True), (Bilan(250, 200, 1), True),
+    (Bilan(250, 199, 20), False),  # moins de 80 % de réussite
+    (Bilan(250, 250, 0), False),  # aucun retour vérifié
+    (Bilan(250, 245, 20, arret=True), False),
+    (Bilan(0), True),  # rien à demander (toutes les combinaisons du jour déjà vues)
+])
+def test_bilan_complet(bilan, complet):
+    assert bilan.complet is complet
+
+
+def test_plan_starts_over_after_an_incomplete_run_of_the_day(search):
+    first = g.plan(search, Context("2027-01-10", previous=[quote(700)], google_budget=500), TODAY)
+    cut = [quote(700, source=g.NAME)]
+    cut[0].kind = "indicatif"  # relevé incomplet : aucun prix vérifié, la relance reprend les mêmes requêtes
+    assert g.plan(search, Context("2027-01-10", previous=[quote(700)], done_today=cut, google_budget=500), TODAY) == first
 
 
 def test_collect_renews_the_connection_every_80_requests(make_search, monkeypatch):
@@ -308,7 +329,7 @@ def test_calendar_covers_every_pair_every_day_over_two_days_of_runs(make_search)
     seen = set()
     for day in (TODAY, TODAY + g.timedelta(days=1)):
         for evening in (False, True):
-            ctx = Context(day.isoformat(), previous=best, done_today=[quote(1)] if evening else [], google_budget=250)
+            ctx = Context(day.isoformat(), previous=best, done_today=[quote(1, source=g.NAME)] if evening else [], google_budget=250)
             probes = g.plan(s, ctx, day)
             assert len(probes) == 250 - 20  # 20 pages retour gardées
             assert len({p[3] for p in probes[:20 * 3]}) == 20  # 20 meilleurs jours x 3 durées

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import analysis, expert, report, storage
 from .config import load_config
-from .models import INDICATIVE, Context, SourceBlocked, keep_cheapest
+from .models import INDICATIVE, Context, keep_cheapest
 from .sources import SOURCES, google_flights
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,11 +16,17 @@ log = logging.getLogger("tracker")
 
 
 class RunFailed(RuntimeError):
-    """Le run doit échouer (code 1) : l'onglet Logs de Jarvis ne lit que son issue."""
+    """Le run doit échouer : l'onglet Logs de Jarvis ne lit que son issue."""
+    code = 1
 
 
 class AllSourcesDown(RunFailed):
     """Aucune source n'a répondu."""
+
+
+class Incomplete(RunFailed):
+    """Relevé Google incomplet (voir Bilan) : Jarvis le relance une fois sur ce code de sortie."""
+    code = 3
 
 
 def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, sources=SOURCES,
@@ -44,7 +50,7 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
     top = None  # (meilleure offre, conseil, recherche) toutes recherches confondues : objet de l'e-mail
     alert = False
     sources_ok = []  # une entrée par source et par recherche : toutes fausses = run en échec
-    blocked = []  # sources qui répondent trop peu (Google bloqué) : run en échec
+    incomplete = []  # relevés Google incomplets : run en échec
     for i, search in enumerate(searches):
         budget = max(1, remaining // (len(searches) - i))
         mine = [q for q in history if q.search == search.name and q.run_date < run_date]
@@ -53,30 +59,36 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
                       google_budget=budget, google_pause=cfg.google_pause_seconds, token=token)
         for source in sources:
             label = f"{source.NAME} ({search.name})" if several else source.NAME
+            ctx.bilan = None
             try:
                 quotes, note = source.collect(search, ctx)
-                statuses.append((label, True, f"{len(quotes)} prix · {note}"))
+                note, ok = f"{len(quotes)} prix · {note}", True
                 if "dernière erreur" in note:
                     log.warning("%s : %s", label, note)
-                sources_ok.append(True)
             except Exception as e:  # une source en panne n'arrête pas les autres
                 log.error("%s en échec : %s", label, e, exc_info=True)
-                quotes = []
-                statuses.append((label, False, str(e)))
-                sources_ok.append(False)
-                if isinstance(e, SourceBlocked):
-                    blocked.append(label)
+                quotes, note, ok = [], str(e), False
+            if ctx.bilan:
+                log.info("bilan %s : %s", label, ctx.bilan)
+                if not ctx.bilan.complet:
+                    incomplete.append(label)
+                    note, ok = f"relevé incomplet · {note}", False
+                    if keep_history:  # calendrier seulement : ni meilleur prix ni courbe, ici, dans Jarvis et trip-planner
+                        for q in quotes:
+                            q.kind = INDICATIVE
+            statuses.append((label, ok, note))
+            sources_ok.append(ok)
             ctx.quotes_so_far += quotes
         remaining -= ctx.google_used
         stored = keep_cheapest(ctx.quotes_so_far)
-        # relevé précédent du même jour compris (comme l'onglet Voyages de Jarvis), le plus récent l'emporte
-        fresh = {(q.source, q.combo) for q in stored}
+        # relevé précédent du même jour compris (comme l'onglet Voyages de Jarvis), le plus récent vérifié l'emporte
+        fresh = {(q.source, q.combo) for q in stored if q.kind != INDICATIVE}
         today_quotes = [q for q in stored + [q for q in earlier if (q.source, q.combo) not in fresh]
                         if q.kind != INDICATIVE]  # prix indicatifs : calendrier seulement
 
         if store:
             storage.append_quotes(quotes_path, stored)
-        a = analysis.analyze(search, today_quotes, mine + today_quotes, run_date)
+        a = analysis.analyze(search, today_quotes, [q for q in mine if q.kind != INDICATIVE] + today_quotes, run_date)
         advice = expert.recommend(search, a, date.fromisoformat(run_date))
         sections.append(report.section(search, a, advice))
         alert = alert or bool(a.get("alerts"))
@@ -93,10 +105,10 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text(html, encoding="utf-8")
     deliver(html, subject, out_file, dry_run, send, env)  # e-mail d'abord : il montre l'état des sources
+    if incomplete:
+        raise Incomplete(f"relevé incomplet : {', '.join(incomplete)}")
     if sources_ok and not any(sources_ok):
         raise AllSourcesDown("toutes les sources de prix sont en échec")
-    if blocked:
-        raise RunFailed(f"trop peu de requêtes réussies : {', '.join(blocked)}")
     return html
 
 
@@ -130,7 +142,7 @@ def main():
         run(args.config, args.dry_run, send=not args.no_email, data_file=args.data)
     except RunFailed as e:
         log.error("%s : run en échec", e)
-        sys.exit(1)
+        sys.exit(e.code)
     except ValueError as e:  # erreur de configuration : message clair, sans trace
         log.error("configuration invalide : %s", e)
         sys.exit(f"Configuration invalide : {e}")

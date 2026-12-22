@@ -35,11 +35,12 @@
 - [x] 7. Voyage à deux du samedi au samedi : `passengers: 2`, recherche flexible à 14 jours avec retour le samedi, recherche du 5–22 mai en pause (2026-12-13)
 - [x] 8. Relevé local (plan 21 T2 de JARVIS, 2026-12-20) : `--data`, `depart_weekdays`, séjours de 13 à 15 jours, bagage en soute, moins de 10 % de requêtes Google réussies = ERROR et code 1, Google coupé dans `config.yaml`
 - [x] 9. Calendrier Google (plan 21 T5 de JARVIS, 2026-12-20) : chaque paire d'aéroports à chaque jour de départ, grille tournante sur ~3 jours, les 20 meilleurs jours vérifiés à chaque durée ; aucune dépendance ajoutée
+- [x] 10. Relevé incomplet (plan 23 T1 de JARVIS, 2026-12-22) : bilan de chaque relevé Google, prix d'un relevé incomplet gardés en indicatif, code de sortie 3 (JARVIS relance une fois)
 - [ ] 5. Recalibrer le barème de `expert.py` quand l'historique couvrira une saison (printemps 2027)
 
 ## 4. Progression
 
-12 / 14 cases cochées : **86 %**.
+13 / 15 cases cochées : **87 %**.
 
 ## 5. Prochaines actions
 
@@ -49,6 +50,7 @@
 
 ## Décisions
 
+- 2026-12-22 : relevé Google incomplet = arrêt après 5 échecs de suite, moins de 80 % de réussite ou aucun retour vérifié (remplace le seuil de 10 %, qui laissait passer les relevés coupés du 21/12). Ses prix sont stockés en `indicatif` : une seule règle, déjà respectée par JARVIS et trip-planner.
 - 2026-12-20 : calendrier natif de Google (RPC `GetCalendarGraph`) inutilisable, il exige un jeton anti-robot du navigateur (erreur 13, testé ce jour) ; la bibliothèque fli 0.11.1 fait elle aussi une page par date, donc pas installée. Grille tournante choisie par le propriétaire (plutôt que 636 requêtes d'un coup ou une page multi-aéroports qui ne couvre que 5 paires sur 12).
 - 2026-12-20 : Google Flights coupé sur GitHub Actions (`max_requests: 0`), ses IP y sont bloquées depuis le 16/12 ; relevé Google en local par le mini-PC (`--data` hors du dépôt). Seuil de blocage : 10 % des requêtes prévues, car l'arrêt après 5 échecs de suite coupe le relevé tôt.
 

@@ -18,7 +18,8 @@ from selectolax.lexbor import LexborHTMLParser
 
 from ..airports import ALLOWED_ORIGIN_AIRPORTS, city_name, country_name
 from ..config import passes_filters
-from ..models import INDICATIVE, Leg, Quote, SourceBlocked, combine_one_ways, date_pairs, dump_segments
+from ..models import (INDICATIVE, MAX_CONSECUTIVE_ERRORS, Bilan, Leg, Quote, combine_one_ways, date_pairs,
+                      dump_segments)
 
 log = logging.getLogger("tracker")  # journal du run (stderr), configuré par __main__
 
@@ -26,8 +27,6 @@ NAME = "Google Flights"
 URL = "https://www.google.com/travel/flights"
 # Refus des cookies : sans lui, une IP européenne reçoit la page de consentement.
 COOKIES = {"SOCS": "CAESHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmZyIAEaBgiAo_CmBg"}
-MAX_CONSECUTIVE_ERRORS = 5
-MIN_SUCCESS_RATE = 0.10  # en dessous : Google bloque (IP de GitHub Actions), le relevé ne vaut rien
 BEST_DAYS = 20  # jours de départ les moins chers du calendrier, vérifiés à chaque relevé (chaque durée, retour lu)
 OPEN_JAW_DATE_PAIRS = 3  # paires de dates testées en open-jaw (le relevé du soir prend les 3 suivantes)
 OPEN_JAW_ORIGINS = 2  # villes de départ les moins chères : 2 x départs x aéroports requêtes par paire
@@ -178,6 +177,8 @@ def plan(search, ctx, today: date) -> list[tuple]:
     qui reprend d'un relevé à l'autre où le précédent s'est arrêté."""
     pairs = date_pairs(search, today)
     valid = set(pairs)
+    # aucun prix Google vérifié aujourd'hui = relevé incomplet : on reprend les mêmes requêtes, pas les suivantes
+    done_today = ctx.done_today if any(q.source == NAME and q.kind != INDICATIVE for q in ctx.done_today) else []
     origins, dests = search.origin_airports, search.dest_airports
     latest = {}  # dernier prix connu de chaque combinaison, par source (historique de la recherche et sources du jour)
     for q in sorted(ctx.previous + ctx.quotes_so_far, key=lambda q: q.run_date):
@@ -191,9 +192,9 @@ def plan(search, ctx, today: date) -> list[tuple]:
     best = sorted(cheapest.values(), key=lambda q: q.price)[:BEST_DAYS]
     probes = [("rt", q.origin, q.dest, dep, ret) for q in best for dep, ret in pairs if dep == q.depart_date]
 
-    done = {("rt", q.origin, q.dest, q.depart_date, q.return_date) for q in ctx.done_today if q.source == NAME}
+    done = {("rt", q.origin, q.dest, q.depart_date, q.return_date) for q in done_today if q.source == NAME}
     best_pairs = list(dict.fromkeys((q.depart_date, q.return_date) for q in best))
-    start = OPEN_JAW_DATE_PAIRS if ctx.done_today else 0  # 2e relevé du jour : les paires suivantes
+    start = OPEN_JAW_DATE_PAIRS if done_today else 0  # 2e relevé du jour : les paires suivantes
     cheap_origins = list(dict.fromkeys([q.origin for q in best] + origins))[:OPEN_JAW_ORIGINS]
     for dep, ret in best_pairs[start:start + OPEN_JAW_DATE_PAIRS]:
         for o in cheap_origins:  # aller et retour alternés : chaque paire de requêtes compose déjà des open-jaw
@@ -206,7 +207,7 @@ def plan(search, ctx, today: date) -> list[tuple]:
     # ponytail: suppose 2 relevés par jour et un budget stable ; un relevé manqué laisse sa fenêtre au tour suivant.
     share = max(1, budget - BEST_DAYS * max(1, len(search.stay_days))
                 - OPEN_JAW_DATE_PAIRS * OPEN_JAW_ORIGINS * len(dests) * 2)
-    first = (today.toordinal() * 2 + bool(ctx.done_today)) * share % len(grid) if grid else 0
+    first = (today.toordinal() * 2 + bool(done_today)) * share % len(grid) if grid else 0
     return [p for p in dict.fromkeys(probes + grid[first:] + grid[:first]) if p not in done][:budget]
 
 
@@ -261,6 +262,7 @@ def fetch(client, search, probe) -> tuple[list[dict], dict | None, str]:
 def collect(search, ctx, fetch=fetch, sleep=time.sleep):
     today = date.fromisoformat(ctx.run_date)
     probes = plan(search, ctx, today)
+    ctx.bilan = bilan = Bilan(len(probes))
     client = new_client()
     pax = search.passengers
     quotes, outs, backs = [], [], []
@@ -274,10 +276,12 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
         try:
             flights, insight, url = fetch(client, search, probe)
             consecutive = 0
+            bilan.reussies += 1
         except Exception as e:  # une requête ratée ne doit pas arrêter les autres
             log.warning("google %s : %s", probe[:4], e)
             errors, consecutive, last_error = errors + 1, consecutive + 1, str(e)
             if consecutive >= MAX_CONSECUTIVE_ERRORS:
+                bilan.arret = True
                 break
             continue
         finally:
@@ -314,8 +318,9 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
     for q in sorted((q for q in quotes if q.kind == "aller-retour" and q.segments), key=lambda q: q.price):
         best_per_day.setdefault(q.depart_date, q)
     returns = sorted(best_per_day.values(), key=lambda q: q.price)[:return_reserve(search, ctx, today)]
-    if consecutive >= MAX_CONSECUTIVE_ERRORS:
+    if bilan.arret:
         returns = []
+    bilan.prevues += len(returns)
     verified = set()
     for q in returns:
         sleep(random.uniform(*ctx.google_pause))
@@ -324,6 +329,7 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
         aller = json.loads(q.segments)["aller"]
         try:
             flights, _, url = fetch(client, search, ("ret", q.origin, q.dest, q.depart_date, q.return_date, aller))
+            bilan.reussies += 1
         except Exception as e:
             log.warning("google retour %s %s→%s : %s", q.depart_date, q.origin, q.dest, e)
             errors, last_error = errors + 1, str(e)
@@ -340,21 +346,17 @@ def collect(search, ctx, fetch=fetch, sleep=time.sleep):
             q.segments = dump_segments(aller, back["segments"])
             q.link += f" | {url}"
             verified.add(id(q))
+            bilan.retours += 1
         else:  # aucun retour dans les règles (escales, attente, compagnies) : offre écartée
             quotes.remove(q)
     for q in quotes:  # Google ne filtre que l'aller : retour non vu = prix indicatif (calendrier seulement)
         if q.kind == "aller-retour" and id(q) not in verified:
             q.kind = INDICATIVE
-    probes = probes + returns
     ctx.google_used += done
 
-    note = f"{done - errors}/{len(probes)} requêtes réussies"
-    if consecutive >= MAX_CONSECUTIVE_ERRORS:
-        note += f", arrêt après {consecutive} échecs consécutifs"
+    note = str(bilan)
     if errors:
         note += f" (dernière erreur : {last_error[:120]})"
-    if probes and done - errors < MIN_SUCCESS_RATE * len(probes):  # requêtes prévues : l'arrêt après 5 échecs compte
-        raise SourceBlocked(note)
     if not quotes and errors:
         raise RuntimeError(note)
     return quotes, note
