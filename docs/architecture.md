@@ -63,7 +63,7 @@ flight-price-tracker/
 - **Open-jaw composés de deux allers simples** : Google charge les résultats multi-destinations en différé, ils ne sont donc pas dans la page.
 - **Prix toujours par personne** : Google renvoie le total pour tous les passagers, Travelpayouts un prix par personne.
 - **Sources injectables** (`fetch`, `get`, `sleep`, `sources`) : les tests tournent sans réseau et sans attente.
-- **Jeton d'écriture limité au commit** : les deux workflows font le checkout avec `persist-credentials: false`, donc le jeton GitHub n'est pas écrit dans `.git/config` pendant l'installation des paquets, les tests et le relevé. Seule l'étape « Commit de l'historique » de `daily.yml` le reçoit (`GH_TOKEN`) pour `pull --rebase` et `push`. GitHub ne règle les permissions que par job : `contents: write` reste nécessaire au job `track`.
+- **Jeton d'écriture limité au commit** : les deux workflows font le checkout avec `persist-credentials: false`, donc le jeton GitHub n'est pas écrit dans `.git/config` pendant l'installation des paquets, les tests et le relevé. Dans `daily.yml`, le job `track` (pip, tests, relevé) est en `contents: read` et passe `prices.csv` en artefact au job `historique`, seul en `contents: write`, qui n'exécute ni pip ni code du projet et ne commite que ce fichier. Raison : le mini-PC exécute `main` automatiquement (plan 23 T5 de JARVIS), une dépendance compromise ne doit pas pouvoir y pousser.
 - **Dépendances épinglées** : `primp` et `selectolax` (lecture de la page Google) et `protobuf` (module `flights_pb2` de fast-flights) sont utilisés directement, donc épinglés dans `requirements.txt` au lieu de suivre les versions que fast-flights tire.
 
 ## Diagnostic Travelpayouts

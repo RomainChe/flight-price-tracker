@@ -20,7 +20,7 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read  # l'écriture est réservée au job « historique », qui n'exécute aucun code du projet ni de pip
 
 concurrency:
   group: daily-tracker
@@ -62,15 +62,42 @@ jobs:
           path: out/email.html
           if-no-files-found: ignore
           retention-days: 7
-      - name: Commit de l'historique
+      - name: Historique pour le job de commit
         if: always() && !inputs.dry_run
+        uses: actions/upload-artifact@v7
+        with:
+          name: prix
+          path: data/prices.csv
+          if-no-files-found: ignore
+          retention-days: 1
+
+  historique:
+    # Séparé de « track » : une dépendance compromise peut fausser les prix, pas pousser du code que le mini-PC exécuterait
+    needs: track
+    if: always() && needs.track.result != 'skipped' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: prix  # motif plutôt que nom : aucun artefact = aucun échec
+          path: ${{ runner.temp }}/recu
+          merge-multiple: true
+      - name: Commit de l'historique
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ -d data ] || { echo "Aucun historique à commiter."; exit 0; }
+          recu="$RUNNER_TEMP/recu/prices.csv"  # ce seul fichier est repris
+          [ -f "$recu" ] && [ ! -L "$recu" ] || { echo "Aucun historique à commiter."; exit 0; }
+          mkdir -p data && cat "$recu" > data/prices.csv
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/
+          git add data/prices.csv
           git diff --cached --quiet || git commit -m "Relevé des prix du $(date -u +%F)"
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git pull --rebase "$remote" "$GITHUB_REF_NAME"  # la branche a pu avancer pendant le run
