@@ -168,7 +168,7 @@ def section(search, a: dict, advice: dict) -> str:
 </div>"""
 
 
-def build_email(run_date: str, sections: list[str], statuses: list[tuple[str, bool, str]]) -> str:
+def build_email(run_date: str, sections: list[str], statuses: list[tuple[str, bool, str]], notice: str = "") -> str:
     status = "".join(
         f"<li>{'✅' if ok else '❌'} {escape(name)} : {escape(note)}</li>" for name, ok, note in statuses)
     return f"""<!doctype html>
@@ -177,6 +177,7 @@ def build_email(run_date: str, sections: list[str], statuses: list[tuple[str, bo
 <body style="margin:0;background:#f3f5f8;font-family:Arial,Helvetica,sans-serif;color:#1d2330;line-height:1.4">
 <div style="max-width:640px;margin:0 auto;padding:16px">
 <h1 style="font-size:20px;margin:0 0 12px">Suivi des prix des vols, {fr_date(run_date)} {run_date[:4]}</h1>
+{f'<div style="{CARD}"><strong>{escape(notice)}</strong></div>' if notice else ''}
 {''.join(sections)}
 <div style="{CARD}"><h3 style="font-size:15px;margin:0 0 6px">État des sources</h3><ul style="margin:0;padding-left:20px;font-size:14px">{status}</ul>
 <p style="{MUTED}">Prix par personne, issus de caches et de pages publiques : à confirmer sur le site avant de réserver.</p></div>

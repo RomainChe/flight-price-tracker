@@ -31,9 +31,10 @@ class Incomplete(RunFailed):
 
 def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, sources=SOURCES,
         data_file: Path = ROOT / "data" / "prices.csv", out_file: Path = ROOT / "out" / "email.html",
-        keep_history: bool = True, send: bool = True):
+        keep_history: bool = True, send: bool = True, notice: str = ""):
     """keep_history=False : recherche ponctuelle, l'historique n'est ni lu ni modifié.
-    send=False : relevé du soir, historique complété sans e-mail."""
+    send=False : relevé du soir, historique complété sans e-mail.
+    notice : avertissement affiché en tête de l'e-mail."""
     cfg = load_config(config_path)
     store = keep_history and not dry_run
     run_date = (today or date.today()).isoformat()
@@ -107,7 +108,7 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
     if alert:
         subject = "🔔 " + subject
 
-    html = report.build_email(run_date, sections, statuses)
+    html = report.build_email(run_date, sections, statuses, notice)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text(html, encoding="utf-8")
     deliver(html, subject, out_file, dry_run, send, env)  # e-mail d'abord : il montre l'état des sources
