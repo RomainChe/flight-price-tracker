@@ -6,6 +6,7 @@ Sur GitHub Actions, Google Flights est coupé (ses IP y sont bloquées) ; en loc
 
 python -m tracker.adhoc
 """
+import logging
 import os
 import sys
 
@@ -70,6 +71,7 @@ def config_from_env(env) -> dict:
 
 def main(env=os.environ, **run_args):
     """`run_args` : passés à run() (sources, date et fichier de sortie injectés par les tests)."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     path = ROOT / "out" / "recherche-ponctuelle.yaml"
     try:
         config = config_from_env(env)

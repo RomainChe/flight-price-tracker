@@ -83,6 +83,7 @@ Tout se règle dans [`config.yaml`](config.yaml), sans toucher au code.
 - `passengers`, `cabin`, `currency`, `max_stops`, `max_duration_hours`, `checked_bag`, `excluded_airlines`, `alert_below`.
 - `layover_hours: [3, 6]` : durée de chaque escale, en heures. `no_airport_change: true` : arrivée et départ de l'escale dans le même aéroport. Ces deux critères sont envoyés à Google, puis revérifiés sur l'aller et sur le retour détaillé. Les prix Travelpayouts sont alors marqués « indicatif » (comme avec `max_duration_hours`) : stockés pour le calendrier de JARVIS, jamais retenus comme meilleur prix, car son cache ne détaille pas les escales et sa durée exclut l'attente. Si une recherche n'a que des prix indicatifs, l'e-mail liste les 5 moins chers, marqués « indicatif, escales non vérifiées », sans conseil d'achat.
 - `google: {max_requests: 0}` coupe Google Flights (cas de `config.yaml` sur GitHub Actions).
+- Une recherche sans départ futur (dernier départ aujourd'hui ou passé) est sautée, avec une ligne INFO au journal. S'il n'en reste aucune, le run réussit sans relevé ni e-mail ; cela vaut aussi pour la recherche ponctuelle (une date passée saisie dans le formulaire ne donne donc pas d'e-mail).
 - `paused: true` : la recherche reste dans `config.yaml` mais n'est plus relevée. 3 recherches actives au plus (le budget Google est partagé entre elles).
 - Pour suivre plusieurs recherches en parallèle, ajoute des entrées sous `searches`. Le budget Google se partage entre elles.
 

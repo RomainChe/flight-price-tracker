@@ -197,3 +197,46 @@ def test_evening_run_stores_without_email_and_knows_morning_prices(setup):
     run(cfg, dry_run=False, env={}, today=date(2027, 1, 10), send=False, **{**kw, "sources": kw["sources"] + [spy]})
     assert seen == [2]
     assert len(load_quotes(tmp / "data" / "prices.csv")) == 4
+
+
+PAST = "  - {name: Passée, origins: [Barcelone], destination: Japon, depart_from: 2027-01-05, depart_to: 2027-01-10, stay_days: [10]}\n"
+
+
+def spy(seen):
+    return SimpleNamespace(NAME="S", collect=lambda s, ctx: (seen.append(s.name) or ([], "ok")))
+
+
+def test_search_without_future_departure_is_skipped_with_info_log(setup, caplog):
+    cfg, tmp, kw = setup
+    cfg.write_text(CONFIG + PAST, encoding="utf-8")
+    seen = []
+    with caplog.at_level("INFO", logger="tracker"):
+        html = run(cfg, dry_run=True, env={}, today=date(2027, 1, 10), **{**kw, "sources": [spy(seen)]})  # départ le jour même : trop tard
+    assert seen == ["Japon"] and "Passée" not in html
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [("INFO", "Passée : aucun départ futur, recherche sautée")]
+
+
+@pytest.mark.parametrize("today, weekdays", [
+    (date(2027, 5, 3), ""),  # dernier départ aujourd'hui
+    (date(2027, 6, 1), ""),
+    (date(2027, 5, 1), "    depart_weekdays: [samedi]\n"),  # il reste des jours, mais aucun samedi
+])
+def test_no_future_search_succeeds_without_email(setup, monkeypatch, caplog, today, weekdays):
+    cfg, tmp, kw = setup
+    cfg.write_text(CONFIG + weekdays, encoding="utf-8")
+    sent, seen = [], []
+    monkeypatch.setattr("tracker.report.send_email", lambda *a: sent.append(a))
+    env = {"GMAIL_USER": "u", "GMAIL_APP_PASSWORD": "p", "MAIL_TO": "a@x.fr"}
+    with caplog.at_level("INFO", logger="tracker"):
+        assert run(cfg, dry_run=False, env=env, today=today, **{**kw, "sources": [spy(seen)]}) is None
+    assert not sent and not seen
+    assert not (tmp / "out").exists() and not (tmp / "data").exists()
+    assert "Japon : aucun départ futur, recherche sautée" in caplog.text and "ni relevé ni e-mail" in caplog.text
+
+
+def test_search_that_never_had_a_valid_return_still_fails(setup):
+    cfg, tmp, kw = setup
+    cfg.write_text(CONFIG.replace("stay_days: [10]", "return_date: 2027-04-01"), encoding="utf-8")
+    seen = []
+    run(cfg, dry_run=True, env={}, today=date(2027, 1, 10), **{**kw, "sources": [spy(seen)]})
+    assert seen == ["Japon"]  # erreur de saisie, pas une recherche terminée : les sources la signalent

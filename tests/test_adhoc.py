@@ -63,3 +63,14 @@ def test_google_is_cut_on_github_and_kept_locally(on_github, tmp_path, monkeypat
     assert ("Google Flights" in called) is not on_github
     assert "Aviasales / Travelpayouts" in called
     assert ("Google Flights n&#x27;est pas interrogé" in html) is on_github
+
+
+def test_past_one_off_search_succeeds_without_email(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(adhoc, "ROOT", tmp_path)
+    sent = []
+    monkeypatch.setattr("tracker.report.send_email", lambda *a: sent.append(a))
+    env = {**FORM, "GMAIL_USER": "u", "GMAIL_APP_PASSWORD": "p", "MAIL_TO": "a@x.fr"}
+    with caplog.at_level("INFO", logger="tracker"):
+        adhoc.main(env, today=date(2027, 3, 1), sources=[], out_file=tmp_path / "email.html")
+    assert not sent and not (tmp_path / "email.html").exists()
+    assert "aucun départ futur" in caplog.text

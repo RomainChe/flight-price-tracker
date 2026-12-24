@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import analysis, expert, report, storage
 from .config import load_config
-from .models import INDICATIVE, Context, keep_cheapest
+from .models import INDICATIVE, Context, is_over, keep_cheapest
 from .sources import SOURCES, google_flights
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,14 +34,24 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
         keep_history: bool = True, send: bool = True, notice: str = ""):
     """keep_history=False : recherche ponctuelle, l'historique n'est ni lu ni modifié.
     send=False : relevé du soir, historique complété sans e-mail.
-    notice : avertissement affiché en tête de l'e-mail."""
+    notice : avertissement affiché en tête de l'e-mail.
+    Une recherche sans départ futur est sautée ; s'il n'en reste aucune, ni relevé ni e-mail (retourne None)."""
     cfg = load_config(config_path)
     store = keep_history and not dry_run
-    run_date = (today or date.today()).isoformat()
+    today = today or date.today()
+    run_date = today.isoformat()
+    searches = []
+    for search in cfg.active:
+        if is_over(search, today):
+            log.info("%s : aucun départ futur, recherche sautée", search.name)
+        else:
+            searches.append(search)
+    if cfg.active and not searches:
+        log.info("plus aucune recherche avec un départ futur : ni relevé ni e-mail")
+        return None
     quotes_path = data_file
     history = storage.load_quotes(quotes_path) if keep_history else []
     token = env.get("TRAVELPAYOUTS_TOKEN", "")
-    searches = cfg.active
     remaining = cfg.google_max_requests  # ponytail: le reste ne passe qu'aux recherches suivantes (mettre la plus petite en premier)
     several = len(searches) > 1
     if not cfg.google_max_requests:  # Google coupé (GitHub Actions : ses IP sont bloquées)
