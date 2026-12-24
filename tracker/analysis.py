@@ -20,6 +20,11 @@ def cheapest_per(quotes: list[Quote], key) -> dict:
     return dict(sorted(best.items()))
 
 
+def ranked_offers(quotes: list[Quote]) -> list[Quote]:
+    """Une offre par combinaison, de la moins chère à la plus chère."""
+    return sorted(cheapest_per(quotes, lambda q: q.combo).values(), key=lambda q: q.price)
+
+
 def daily_minima(history: list[Quote]) -> list[tuple[str, float]]:
     return sorted((day, q.price) for day, q in cheapest_per(history, lambda q: q.run_date).items())
 
@@ -40,7 +45,7 @@ def analyze(search, today_quotes: list[Quote], history: list[Quote], run_date: s
     """`history` contient tous les relevés stockés de la recherche, y compris ceux du jour."""
     if not today_quotes:
         return {"best": None}
-    ranked = sorted(cheapest_per(today_quotes, lambda q: q.combo).values(), key=lambda q: q.price)
+    ranked = ranked_offers(today_quotes)
     best = ranked[0]
     by_city = cheapest_per(today_quotes, lambda q: search.origin_city.get(q.origin, q.origin))
     city_rank = sorted(by_city.items(), key=lambda kv: kv[1].price)

@@ -110,6 +110,62 @@ def test_indicative_prices_are_stored_but_never_the_best(setup):
     assert "800 €" in html and "500 €" not in html
 
 
+def cache(prices):
+    """Source au cache non vérifiable : que des prix indicatifs, un par date de retour."""
+    def collect(search, ctx):
+        quotes = [quote(p, ctx.run_date, source="Cache", ret=f"2027-05-{11 + i}", duration_min=895, link="https://example.test/<x>")
+                  for i, p in enumerate(prices)]
+        for q in quotes:
+            q.kind = "indicatif"
+        return quotes, "ok"
+    return SimpleNamespace(NAME="Cache", collect=collect)
+
+
+NO_ANALYSIS = ["ACHETER", "ATTENDRE", "SURVEILLER", "confiance", "Fenêtre d'achat", "Alerte", "Meilleur prix du jour",
+               "Moyenne mobile", "Plus bas historique", "Percentile", "Évolution", "Villes de départ", "Par durée de séjour"]
+
+
+def test_only_indicative_prices_gives_the_five_cheapest_without_any_advice(setup, monkeypatch):
+    cfg, tmp, kw = setup
+    cfg.write_text("google: {max_requests: 0}\n" + CONFIG, encoding="utf-8")
+    sent = []
+    monkeypatch.setattr("tracker.report.send_email", lambda html, subject, *a: sent.append((subject, html)))
+    env = {"GMAIL_USER": "u", "GMAIL_APP_PASSWORD": "p", "MAIL_TO": "a@x.fr"}
+    # veille avec un prix vérifié plus cher : ni comparaison ni « plus bas historique » pour autant
+    run(cfg, dry_run=False, env=env, today=date(2027, 1, 9), send=False, **{**kw, "sources": [source("Fake", [990, 995])]})
+    # 500 € est sous le seuil d'alerte (700 €) : pas d'alerte sur un prix non vérifié
+    run(cfg, dry_run=False, env=env, today=date(2027, 1, 10), **{**kw, "sources": [cache([560, 500, 550, 510, 540, 520, 530])]})
+    subject, html = sent[0]
+    positions = [html.index(f"{p} €") for p in (500, 510, 520, 530, 540)]
+    assert positions == sorted(positions)
+    assert "550 €" not in html and "560 €" not in html
+    assert html.count("indicatif, escales non vérifiées") == 5
+    assert "Google n'est pas relevé ici" in html
+    assert "14 h 55" not in html  # durée du cache : sans l'attente aux escales, donc trompeuse
+    assert "&lt;x&gt;" in html and "<x>" not in html  # données externes échappées
+    assert not [w for w in NO_ANALYSIS if w in html or w in subject]
+    assert "🔔" not in subject and "€" not in subject
+    assert len(load_quotes(tmp / "data" / "prices.csv")) == 9  # l'historique garde tous les prix
+
+
+def test_indicative_email_keeps_other_searches_and_earlier_run_of_the_day(setup):
+    cfg, tmp, kw = setup
+    cfg.write_text(CONFIG + "  - {name: Autre, origins: [Barcelone], destination: Japon, depart_from: 2027-05-01, depart_to: 2027-05-01, stay_days: [10]}\n", encoding="utf-8")
+
+    def collect(s, ctx):
+        quotes, note = (cache([500]) if s.name == "Autre" else source("Fake", [680])).collect(s, ctx)
+        for q in quotes:
+            q.search = s.name
+        return quotes, note
+    kw["sources"] = [SimpleNamespace(NAME="S", collect=collect)]
+    run(cfg, dry_run=False, env={}, today=date(2027, 1, 10), send=False, **kw)
+    html = run(cfg, dry_run=True, env={}, today=date(2027, 1, 10), **{**kw, "sources": [SimpleNamespace(NAME="S", collect=lambda s, c: ([], "ok"))]})
+    assert "Meilleur prix du jour : 680 €" in html  # la recherche vérifiée garde son analyse
+    assert "500 €" in html and html.count("indicatif, escales non vérifiées") == 1  # relevé précédent du jour
+    # Google fait partie de ce relevé : l'e-mail ne prétend pas le contraire
+    assert "Google n'est pas relevé ici" not in html and "aucun prix vérifié" in html
+
+
 def test_paused_search_is_not_collected(setup):
     cfg, tmp, kw = setup
     cfg.write_text(CONFIG + "    paused: true\n  - {name: Autre, origins: [Marseille], destination: Japon, depart_from: 2027-05-01, depart_to: 2027-05-01, stay_days: [10]}\n", encoding="utf-8")
