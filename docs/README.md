@@ -34,7 +34,7 @@ Ce projet n'a pas de `package.json` : on n'utilise ni `npm test` ni `npm run bui
 | `python -m tracker`                     | relevé, ajout à l'historique et envoi de l'e-mail                                          |
 | `python -m tracker --config autre.yaml` | autre fichier de configuration                                                             |
 | `python -m tracker --data vols.csv`     | historique dans un autre fichier (relevé local, hors du dépôt)                             |
-| `python -m tracker.adhoc`               | recherche ponctuelle à partir des variables `SEARCH_*` (workflow « Recherche ponctuelle ») |
+| `python -m tracker.adhoc`               | recherche ponctuelle à partir des variables `SEARCH_*` (workflow « Recherche ponctuelle », sans Google sur GitHub) |
 | `python -m tracker.diagnose`            | réponse brute de l'API Travelpayouts (nécessite `TRAVELPAYOUTS_TOKEN`)                     |
 
 ## Variables d'environnement

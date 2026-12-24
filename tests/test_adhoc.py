@@ -1,5 +1,9 @@
+from datetime import date
+from types import SimpleNamespace
+
 import pytest
 
+from tracker import adhoc
 from tracker.adhoc import config_from_env
 from tracker.config import _search
 
@@ -43,3 +47,30 @@ def test_bad_form_values_give_clear_errors(field, value, message):
 def test_departure_outside_france_or_bcn_is_still_refused():
     with pytest.raises(ValueError, match="refusée"):
         _search(config_from_env({**FORM, "SEARCH_ORIGINS": "Madrid"})["searches"][0], {})
+
+
+@pytest.mark.parametrize("on_github", [True, False])
+def test_google_is_cut_on_github_and_kept_locally(on_github, tmp_path, monkeypatch):
+    monkeypatch.setattr(adhoc, "ROOT", tmp_path)
+    called = []
+
+    def source(name):
+        return SimpleNamespace(NAME=name, collect=lambda s, ctx: (called.append(name) or ([], "ok")))
+    env = {**FORM, "DRY_RUN": "true", **({"GITHUB_ACTIONS": "true"} if on_github else {})}
+    adhoc.main(env, today=date(2027, 1, 10), sources=[source("Aviasales / Travelpayouts"), source("Google Flights")],
+               out_file=tmp_path / "email.html")
+    html = (tmp_path / "email.html").read_text(encoding="utf-8")
+    assert ("Google Flights" in called) is not on_github
+    assert "Aviasales / Travelpayouts" in called
+    assert ("Google Flights n&#x27;est pas interrogé" in html) is on_github
+
+
+def test_past_one_off_search_succeeds_without_email(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(adhoc, "ROOT", tmp_path)
+    sent = []
+    monkeypatch.setattr("tracker.report.send_email", lambda *a: sent.append(a))
+    env = {**FORM, "GMAIL_USER": "u", "GMAIL_APP_PASSWORD": "p", "MAIL_TO": "a@x.fr"}
+    with caplog.at_level("INFO", logger="tracker"):
+        adhoc.main(env, today=date(2027, 3, 1), sources=[], out_file=tmp_path / "email.html")
+    assert not sent and not (tmp_path / "email.html").exists()
+    assert "aucun départ futur" in caplog.text

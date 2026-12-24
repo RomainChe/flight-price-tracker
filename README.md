@@ -83,6 +83,7 @@ Tout se règle dans [`config.yaml`](config.yaml), sans toucher au code.
 - `passengers`, `cabin`, `currency`, `max_stops`, `max_duration_hours`, `checked_bag`, `excluded_airlines`, `alert_below`.
 - `layover_hours: [3, 6]` : durée de chaque escale, en heures. `no_airport_change: true` : arrivée et départ de l'escale dans le même aéroport. Ces deux critères sont envoyés à Google, puis revérifiés sur l'aller et sur le retour détaillé. Les prix Travelpayouts sont alors marqués « indicatif » (comme avec `max_duration_hours`) : stockés pour le calendrier de JARVIS, jamais retenus comme meilleur prix, car son cache ne détaille pas les escales et sa durée exclut l'attente. Si une recherche n'a que des prix indicatifs, l'e-mail liste les 5 moins chers, marqués « indicatif, escales non vérifiées », sans conseil d'achat.
 - `google: {max_requests: 0}` coupe Google Flights (cas de `config.yaml` sur GitHub Actions).
+- Une recherche sans départ futur (dernier départ aujourd'hui ou passé) est sautée, avec une ligne INFO au journal. S'il n'en reste aucune, le run réussit sans relevé ni e-mail ; cela vaut aussi pour la recherche ponctuelle (une date passée saisie dans le formulaire ne donne donc pas d'e-mail).
 - `paused: true` : la recherche reste dans `config.yaml` mais n'est plus relevée. 3 recherches actives au plus (le budget Google est partagé entre elles).
 - Pour suivre plusieurs recherches en parallèle, ajoute des entrées sous `searches`. Le budget Google se partage entre elles.
 
@@ -96,6 +97,7 @@ Deux workflows, dans l'onglet **Actions** :
 - **Recherche ponctuelle** : un formulaire où tu saisis la destination, les villes de départ, les dates (période de départ, plus une date de retour fixe ou des durées de séjour), les passagers, la classe, les escales (nombre, durée min et max, sans changement d'aéroport), le bagage en soute, la durée max, les compagnies exclues et le seuil d'alerte.
   - Le run envoie l'e-mail, sans toucher à l'historique ni à `config.yaml`.
   - La règle « départ de Barcelone ou de France » s'applique aussi.
+  - **Sur GitHub, Google Flights n'est pas interrogé** (ses IP sont bloquées), et l'e-mail le dit. Seul le cache Travelpayouts répond : classe économique seulement, bagage en soute non compris, escales non vérifiées (prix « indicatifs » dès qu'une règle d'escales ou de durée est active). En local, `python -m tracker.adhoc` interroge aussi Google (critères dans les variables `SEARCH_*`).
 
 Le cron tourne à 6 h 17 UTC (hors heure pile, créneau le plus chargé où GitHub saute parfois des runs), soit 8 h 17 à Paris l'été et 7 h 17 l'hiver. GitHub n'exécute les crons que sur la **branche par défaut** du dépôt, et souvent avec 1 à 6 h de retard. Avec la variable de dépôt `MINIPC_DISPATCH` à `on` (Settings → Secrets and variables → Actions → Variables), les crons sont sautés : le mini-PC de JARVIS lance le relevé à 7 h 17 et 18 h 47 (`workflow_dispatch`, `no_email` le soir). Effacer la variable rétablit les crons.
 

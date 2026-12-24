@@ -115,6 +115,11 @@ def date_pairs(search, today: date | None = None) -> list[tuple[str, str]]:
     return pairs
 
 
+def is_over(search, today: date) -> bool:
+    """Plus aucun départ futur. Une recherche qui n'a jamais eu de paire valide (erreur de saisie) n'est pas « terminée »."""
+    return not date_pairs(search, today) and (search.depart_to <= today or bool(date_pairs(search)))
+
+
 def matches_stay(search, dep: str, ret: str, tolerance: int = 0) -> bool:
     """Le séjour dep -> ret correspond-il à la recherche, à `tolerance` jours près ?"""
     if not dep or not ret:
