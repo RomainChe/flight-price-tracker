@@ -78,6 +78,8 @@ def collect(search, ctx, get=get, sleep=time.sleep):
                 continue
             link = SITE + r["link"] if r.get("link") else ""
             dep = _day(r.get("departure_at"))
+            if dep <= ctx.run_date:  # le cache répond par mois entier : départs passés ou du jour, comme date_pairs
+                continue
             if one_way == "false":
                 ret = _day(r.get("return_at"))
                 if matches_stay(search, dep, ret, STAY_TOLERANCE_DAYS) and a in search.origin_airports and b in search.dest_airports:
