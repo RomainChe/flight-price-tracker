@@ -40,11 +40,12 @@
 - [x] 12. E-mail utile sans prix vérifié (2026-12-24) : les 5 prix indicatifs les moins chers, marqués « indicatif, escales non vérifiées », et l'absence de relevé Google signalée, sans décision, alerte, courbe ni analyse
 - [x] 13. Recherche ponctuelle sans Google sur GitHub (2026-12-24) : `tracker.adhoc` le coupe quand `GITHUB_ACTIONS=true` et le garde en local, l'e-mail le dit
 - [x] 14. Recherche terminée sans échec (2026-12-24) : une recherche sans départ futur est sautée (log INFO) ; s'il n'en reste aucune, le run réussit sans e-mail
+- [x] 15. Plus de départs déjà passés (2026-12-24) : le cache Travelpayouts répond par mois entier, ses départs passés ou du jour sont écartés
 - [ ] 5. Recalibrer le barème de `expert.py` quand l'historique couvrira une saison (printemps 2027)
 
 ## 4. Progression
 
-16 / 19 cases cochées : **84 %**.
+17 / 20 cases cochées : **85 %**.
 
 ## 5. Prochaines actions
 

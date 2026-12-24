@@ -79,3 +79,27 @@ def test_collect_all_requests_failing_raises(search):
     with pytest.raises(RuntimeError, match="503"):
         tp.collect(search, Context("2027-01-10", token="t"), get=down, sleep=lambda _: None)
 
+
+
+def test_past_and_same_day_departures_are_dropped(make_search):
+    # Le cache répond par mois entier : il contient des départs passés ou du jour, à écarter comme dans date_pairs.
+    deps = ["2027-05-01", "2027-05-02", "2027-05-03"]  # hier, aujourd'hui, demain
+
+    def get(path, params, token):
+        def row(origin, dest, dep, price, **extra):
+            return {"origin_airport": origin, "destination_airport": dest, "price": price,
+                    "departure_at": f"{dep}T10:00:00+02:00", **extra}
+
+        route = (params["origin"], params["destination"], params["one_way"])
+        if route == ("BCN", "TYO", "false"):
+            return [row("BCN", "NRT", d, 700, return_at="2027-05-13T12:00:00+09:00") for d in deps]
+        if route == ("MRS", "TYO", "true"):
+            return [row("MRS", "HND", d, 350) for d in deps]
+        if route == ("OSA", "BCN", "true"):
+            return [row("KIX", "BCN", "2027-05-13", 300)]
+        return []
+
+    s = make_search(stay_days=[10, 11, 12])
+    quotes, _ = tp.collect(s, Context("2027-05-02", token="t"), get=get, sleep=lambda _: None)
+    assert sorted((q.kind, q.depart_date) for q in quotes) == [
+        ("2 allers simples", "2027-05-03"), ("aller-retour", "2027-05-03")]
