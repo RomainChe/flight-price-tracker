@@ -84,10 +84,16 @@ def run(config_path, dry_run: bool, env=os.environ, today: date | None = None, s
         # relevé précédent du même jour compris (comme l'onglet Voyages de Jarvis), le plus récent vérifié l'emporte
         fresh = {(q.source, q.combo) for q in stored if q.kind != INDICATIVE}
         today_quotes = [q for q in stored + [q for q in earlier if (q.source, q.combo) not in fresh]
-                        if q.kind != INDICATIVE]  # prix indicatifs : calendrier seulement
+                        if q.kind != INDICATIVE]  # prix indicatifs : jamais meilleur prix
+        seen = {(q.source, q.combo) for q in stored}
+        indicative = [q for q in stored + [q for q in earlier if (q.source, q.combo) not in seen] if q.kind == INDICATIVE]
 
         if store:
             storage.append_quotes(quotes_path, stored)
+        if indicative and not today_quotes:  # rien de vérifié : une liste, sans décision, alerte, courbe ni analyse
+            sections.append(report.indicative_section(search, analysis.ranked_offers(indicative)[:5],
+                                                      google_off=not cfg.google_max_requests))
+            continue
         a = analysis.analyze(search, today_quotes, [q for q in mine if q.kind != INDICATIVE] + today_quotes, run_date)
         advice = expert.recommend(search, a, date.fromisoformat(run_date))
         sections.append(report.section(search, a, advice))

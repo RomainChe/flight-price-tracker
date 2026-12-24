@@ -31,7 +31,7 @@ flight-price-tracker/
 
 1. `config.yaml` est validé. Une ville de départ hors France et hors Barcelone, ou une destination inconnue, arrête le programme avec un message clair.
 2. Pour chaque recherche, les sources de `sources.SOURCES` passent dans l'ordre :
-   - **Travelpayouts** fait environ 3 requêtes par couple de villes et par mois : allers-retours, puis allers simples dans les deux sens pour composer les open-jaw. Les séjours sont acceptés à ±2 jours de `stay_days` (`STAY_TOLERANCE_DAYS`), car le cache contient des séjours de toutes durées. Dès que `layover_hours`, `no_airport_change` ou `max_duration_hours` est actif, ses prix sont de genre `indicatif` : stockés (calendrier de JARVIS), exclus de l'analyse et de l'e-mail.
+   - **Travelpayouts** fait environ 3 requêtes par couple de villes et par mois : allers-retours, puis allers simples dans les deux sens pour composer les open-jaw. Les séjours sont acceptés à ±2 jours de `stay_days` (`STAY_TOLERANCE_DAYS`), car le cache contient des séjours de toutes durées. Dès que `layover_hours`, `no_airport_change` ou `max_duration_hours` est actif, ses prix sont de genre `indicatif` : stockés (calendrier de JARVIS), exclus de l'analyse. L'e-mail ne les montre que si la recherche n'a aucun prix vérifié du jour (voir 6).
    - **Google Flights** planifie ses requêtes dans la limite du budget : d'abord les 20 jours de départ les moins chers connus (dernier prix de chaque combinaison dans l'historique), chacun à chaque durée de séjour sur sa paire d'aéroports la moins chère ; puis les open-jaw autour de ces jours ; puis le calendrier, qui prend le reste du budget.
    - Une exception dans une source est capturée et affichée dans « État des sources ». Chaque relevé Google a un bilan (`models.Bilan`, une ligne « bilan » au journal) : requêtes prévues et réussies, retours vérifiés, arrêt anticipé. Il est incomplet après 5 échecs de suite, sous 80 % de réussite ou sans aucun retour vérifié : ses prix sont stockés en `indicatif` (ni meilleur prix ni courbe, chez JARVIS et trip-planner aussi) et le run échoue (`Incomplete`, ERROR, code 3) après l'e-mail, même si Travelpayouts a répondu. JARVIS relance une fois sur ce code ; sans prix Google vérifié dans la journée, la relance reprend les mêmes requêtes. `google.max_requests: 0` retire Google du run (cas de GitHub Actions, dont les IP sont bloquées).
 3. On garde la moins chère par source et par combinaison, puis on l'ajoute à `data/prices.csv` (ou au fichier de `--data`, hors du dépôt pour le relevé local). Le dry-run n'écrit rien.
@@ -45,7 +45,7 @@ flight-price-tracker/
 
    La confiance dépend du volume de données disponibles.
 
-6. `report` produit le HTML, avec des styles en ligne et un graphique en barres HTML, car Gmail bloque le SVG. Il est envoyé par SMTP Gmail ; l'objet du mail porte le meilleur prix et la décision.
+6. `report` produit le HTML, avec des styles en ligne et un graphique en barres HTML, car Gmail bloque le SVG. Il est envoyé par SMTP Gmail ; l'objet du mail porte le meilleur prix et la décision. Une recherche qui n'a que des prix indicatifs saute les étapes 4 et 5 : `report.indicative_section` liste les 5 moins chers et dit si Google est coupé (`max_requests: 0`) ou n'a donné aucun prix vérifié ; elle ne compte pas dans l'objet.
 
 ## Choix techniques
 

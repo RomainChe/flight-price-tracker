@@ -37,11 +37,12 @@
 - [x] 9. Calendrier Google (plan 21 T5 de JARVIS, 2026-12-20) : chaque paire d'aéroports à chaque jour de départ, grille tournante sur ~3 jours, les 20 meilleurs jours vérifiés à chaque durée ; aucune dépendance ajoutée
 - [x] 10. Relevé incomplet (plan 23 T1 de JARVIS, 2026-12-22) : bilan de chaque relevé Google, prix d'un relevé incomplet gardés en indicatif, code de sortie 3 (JARVIS relance une fois)
 - [ ] 11. Jeton d'écriture dans un job à part de `daily.yml` (plan 23 T5 de JARVIS) : codé le 2026-12-23, à valider par le premier relevé réel (commit de l'historique par le job `historique`)
+- [x] 12. E-mail utile sans prix vérifié (2026-12-24) : les 5 prix indicatifs les moins chers, marqués « indicatif, escales non vérifiées », et l'absence de relevé Google signalée, sans décision, alerte, courbe ni analyse
 - [ ] 5. Recalibrer le barème de `expert.py` quand l'historique couvrira une saison (printemps 2027)
 
 ## 4. Progression
 
-13 / 16 cases cochées : **81 %**.
+14 / 17 cases cochées : **82 %**.
 
 ## 5. Prochaines actions
 

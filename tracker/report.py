@@ -5,6 +5,7 @@ from email.message import EmailMessage
 from html import escape
 
 from .expert import MONTHS
+from .models import INDICATIVE
 
 COLORS = {"ACHETER": "#1b5e20", "ATTENDRE": "#0d47a1", "SURVEILLER": "#8a4b00"}
 CARD = "background:#ffffff;border:1px solid #dde3ea;border-radius:8px;padding:14px;margin:0 0 14px"
@@ -31,7 +32,10 @@ def _links(q) -> str:
 
 def _offer(q) -> str:
     stops = "direct" if q.stops == 0 else f"{q.stops} escale(s) à l'aller" if q.stops is not None else "escales non précisées"
-    hours = f", {q.duration_min // 60} h {q.duration_min % 60:02d} à l'aller" if q.duration_min else ""
+    unverified = q.kind == INDICATIVE
+    # durée du cache Travelpayouts : sans l'attente aux escales, donc trompeuse
+    hours = f", {q.duration_min // 60} h {q.duration_min % 60:02d} à l'aller" if q.duration_min and not unverified else ""
+    kind = "indicatif, escales non vérifiées" if unverified else q.kind
     route = f"{q.origin} → {q.dest} · retour {q.return_from} → {q.return_to}"
     return (
         f'<div style="border-top:1px solid #eef1f4;padding:10px 0">'
@@ -40,7 +44,7 @@ def _offer(q) -> str:
         f'<div style="{MUTED}">{fr_date(q.depart_date)} → {fr_date(q.return_date)} ({q.stay_days} j) · '
         f"{escape(q.airlines or 'compagnie non précisée')} · {stops}{hours}</div>"
         + (f'<div style="{MUTED}">Escales {escape(q.layovers)}</div>' if q.layovers else "")
-        + f'<div style="{MUTED}">{escape(q.kind)} · {escape(q.source)}</div>'
+        + f'<div style="{MUTED}">{escape(kind)} · {escape(q.source)}</div>'
         f'<div style="font-size:14px;margin-top:4px">{_links(q)}</div></div>'
     )
 
@@ -84,8 +88,25 @@ def criteria(search) -> str:
     return " · ".join(parts)
 
 
+def _title(search) -> str:
+    return f"{search.name} : {', '.join(search.origins)} → {search.destination}"
+
+
+def indicative_section(search, offers: list, google_off: bool) -> str:
+    """Recherche sans aucun prix vérifié : les offres telles quelles, sans décision ni analyse."""
+    google = "Google n'est pas relevé ici" if google_off else "Google n'a donné aucun prix vérifié"
+    return f"""
+<div style="{CARD}">
+  <h2 style="font-size:18px;margin:0 0 6px">{escape(_title(search))}</h2>
+  <p style="{MUTED};margin:0 0 6px">Critères demandés, non vérifiés sur ces prix : {escape(criteria(search))}</p>
+  <p style="margin:6px 0"><strong>{google} :</strong> prix indicatifs seulement, donc pas de conseil d'achat.</p>
+  <h3 style="font-size:15px;margin:12px 0 6px">Les moins chers du jour</h3>
+  {''.join(_offer(q) for q in offers)}
+</div>"""
+
+
 def section(search, a: dict, advice: dict) -> str:
-    title = f"{search.name} : {', '.join(search.origins)} → {search.destination}"
+    title = _title(search)
     if not a.get("best"):
         return f'<div style="{CARD}"><h2 style="font-size:18px;margin:0">{escape(title)}</h2><p>Aucun prix trouvé aujourd\'hui.</p></div>'
     best = a["best"]

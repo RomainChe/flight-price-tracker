@@ -87,7 +87,7 @@ class Leg:
     segments: list | None = None
 
 
-INDICATIVE = "indicatif"  # escales ou retour non vérifiés, ou relevé incomplet : calendrier seulement
+INDICATIVE = "indicatif"  # escales ou retour non vérifiés, ou relevé incomplet : jamais meilleur prix ni courbe
 
 
 def dump_segments(aller: list | None, retour: list | None = None) -> str:

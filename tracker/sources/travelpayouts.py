@@ -96,7 +96,7 @@ def collect(search, ctx, get=get, sleep=time.sleep):
 
     note = f"{len(requests) - errors}/{len(requests)} requêtes réussies, données du cache (peuvent dater de quelques jours)"
     if indicative:
-        note += ", prix indicatifs (escales non vérifiables) : calendrier seulement"
+        note += ", prix indicatifs (escales non vérifiables) : calendrier, jamais meilleur prix"
     if errors:
         note += f" (dernière erreur : {last_error[:120]})"
     if errors == len(requests):
